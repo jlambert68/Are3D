@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Åre · 3D Ski Map</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <canvas
+      id="map"
+      aria-label="Interactive terrain of Åre. Drag to pan, right drag to rotate, scroll to zoom."
+    ></canvas>
+    <div id="labels"></div>
+    <div id="loading"><img src="/mark.svg" alt="" />Building Åre in 3D…</div>
+    <header>
+      <div id="brand" class="surface">
+        <img src="/mark.svg" alt="" />
+        <div>
+          <strong>Åre</strong><small><i></i>SWEDEN</small>
+        </div>
+      </div>
+      <div class="surface" id="searchbar">
+        <span data-icon="Search"></span
+        ><input
+          id="query"
+          placeholder="Search slopes, lifts, places…"
+          aria-label="Search map"
+          autocomplete="off"
+        /><button id="clear" title="Clear search">/</button>
+      </div>
+      <div id="actions" class="surface">
+        <button id="layers" title="Map layers">
+          <span data-icon="Layers"></span><b>Layers</b></button
+        ><button id="saved" title="Saved places">
+          <span data-icon="Bookmark"></span><b>Saved</b></button
+        ><button id="info" title="Map information">
+          <span data-icon="Info"></span>
+        </button>
+      </div>
+    </header>
+    <nav id="filters"></nav>
+    <section id="panel" class="surface" hidden></section>
+    <aside>
+      <button id="north" title="Point north">
+        <svg width="26" height="32" viewBox="0 0 26 32">
+          <text
+            x="13"
+            y="9"
+            text-anchor="middle"
+            font-size="10"
+            font-weight="800"
+            fill="#162137"
+          >
+            N
+          </text>
+          <path fill="#f34148" d="M13 11 20 29 13 25Z" />
+          <path fill="#19253c" d="M13 11 6 29 13 25Z" />
+        </svg>
+      </button>
+      <button id="mode" title="Switch between 2D and 3D">2D</button>
+      <button id="reset" title="Reset view">
+        <span data-icon="LocateFixed"></span>
+      </button>
+      <div class="surface">
+        <button id="plus" title="Zoom in"><span data-icon="Plus"></span></button
+        ><button id="minus" title="Zoom out">
+          <span data-icon="Minus"></span>
+        </button>
+      </div>
+      <button id="full" title="Fullscreen">
+        <span data-icon="Maximize"></span>
+      </button>
+    </aside>
+    <div id="areas" aria-label="Resort views"></div>
+    <footer><button id="credits">© OpenStreetMap · Copernicus</button></footer>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

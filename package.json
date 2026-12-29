@@ -1,0 +1,21 @@
+{
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "lucide": "^1.96.0",
+    "three": "^0.188.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "npm run build && node test.mjs",
+    "portable": "npm run build && node scripts/portable.mjs"
+  },
+  "type": "module",
+  "name": "are-3d",
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  }
+}

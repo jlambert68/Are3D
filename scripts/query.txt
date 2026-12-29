@@ -1,0 +1,1 @@
+[out:json][timeout:90][bbox:63.35,12.80,63.48,13.23];(way["piste:type"];relation["piste:type"];nwr[aerialway];nwr[amenity];nwr[tourism];nwr[shop];nwr[natural];way[highway];way[building];way[landuse];nwr[place];);out geom;

@@ -1,0 +1,310 @@
+#tourLaunch {
+  position: fixed;
+  left: 24px;
+  bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#tourLaunch button {
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  height: 45px;
+  padding: 0 16px;
+}
+#findHome {
+  background: white;
+}
+#startRide {
+  background: #105ce4;
+  color: white;
+}
+#startRide:hover {
+  background: #0042bc;
+}
+#labels .homePin span {
+  background: #ed5731;
+  outline: 2px solid white;
+  color: white;
+}
+#labels .homePin:after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  border: 7px solid transparent;
+  border-top: 10px solid #ed5731;
+}
+body.riding > :not(#map, #tour, script) {
+  display: none !important;
+}
+body.riding #map {
+  pointer-events: none;
+}
+#tour {
+  position: fixed;
+  inset: 0;
+  color: white;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 58%, #01172f39);
+  font-variant-numeric: tabular-nums;
+}
+#tour [hidden] {
+  display: none;
+}
+.tourGlass {
+  pointer-events: auto;
+  background: #0b1d32d9;
+  border: 1px solid #ffffff3d;
+  box-shadow: 0 6px 22px #00153627;
+  backdrop-filter: blur(14px);
+  border-radius: 20px;
+}
+#tourTop {
+  position: absolute;
+  inset: 20px 22px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+#tourTitle {
+  padding: 14px 18px;
+}
+#tour small {
+  color: #8ce4ff;
+  text-transform: uppercase;
+  font-size: 10px;
+  display: block;
+  font-weight: 720;
+  letter-spacing: 1.55px;
+  margin-bottom: 4px;
+}
+#tour select {
+  color: white;
+  outline-offset: 3px;
+  cursor: pointer;
+}
+#tour option {
+  color: #132138;
+  background: white;
+}
+#stage {
+  font-size: 17px;
+  font-weight: 680;
+  max-width: 275px;
+  margin-left: -4px;
+}
+#tourStats {
+  font-size: 12px;
+  color: #dce8f8;
+  margin-top: 5px;
+}
+#tour button {
+  color: white;
+  height: 38px;
+  min-width: 36px;
+  border-radius: 22px;
+}
+#tour button:hover {
+  background-color: #294560;
+}
+#tour #endRide {
+  height: 44px;
+  padding: 0 16px;
+}
+#tourTrack {
+  position: absolute;
+  right: 22px;
+  top: 77px;
+  width: 174px;
+  padding: 14px 15px 8px;
+  pointer-events: none;
+}
+#tourTrack svg {
+  width: 100%;
+  height: auto;
+}
+#transport {
+  position: absolute;
+  bottom: 22px;
+  left: 24px;
+  padding: 9px 14px;
+  max-width: calc(100vw - 48px);
+}
+.rideRow,
+#speeds,
+#speeds label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#tour #playRide {
+  background: white;
+  color: #0b1d32;
+  width: 38px;
+}
+#tour #playRide svg {
+  fill: currentColor;
+}
+#seek {
+  width: 14vw;
+  max-width: 210px;
+  min-width: 55px;
+  accent-color: #70d9ff;
+  cursor: pointer;
+  flex: auto;
+}
+#km {
+  font-size: 12px;
+  min-width: 46px;
+  text-align: right;
+}
+#speeds {
+  border-top: 1px solid #ffffff30;
+  padding: 9px 5px 1px;
+  margin-top: 7px;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 580;
+}
+#speeds select {
+  background: #ffffff1a;
+  border-radius: 9px;
+  padding: 5px;
+}
+#tourNotice {
+  position: absolute;
+  bottom: 22px;
+  right: 24px;
+  font-size: 11px;
+  text-shadow: 0 1px 3px #000;
+  background: #071e344a;
+  padding: 5px 8px;
+  border-radius: 9px;
+}
+#tourLoading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #122639;
+  padding: 15px 20px;
+  border-radius: 18px;
+}
+@media (max-width: 1260px) {
+  #tourLaunch {
+    bottom: 132px;
+  }
+}
+@media (max-width: 710px) {
+  #tourLaunch {
+    bottom: 110px;
+    left: 10px;
+  }
+  #findHome span,
+  #endRide span,
+  #tourTrack {
+    display: none;
+  }
+  #tourLaunch button {
+    height: 40px;
+    font-size: 12px;
+    padding: 0 12px;
+  }
+  #tourTop {
+    inset: 10px 10px auto;
+  }
+  #tourTitle {
+    padding: 10px 12px;
+  }
+  #tour #endRide {
+    width: 42px;
+    padding: 0;
+  }
+  #stage {
+    font-size: 15px;
+    max-width: 61vw;
+  }
+  #transport {
+    left: 10px;
+    right: 10px;
+    max-width: none;
+    bottom: 21px;
+    padding: 8px;
+  }
+  #tourNotice {
+    font-size: 9px;
+    bottom: 0;
+    right: 4px;
+  }
+  #tour button {
+    min-width: 29px;
+  }
+  #speeds {
+    font-size: 12px;
+  }
+  .rideRow {
+    gap: 4px;
+  }
+}
+@media (max-height: 500px) {
+  #tourTitle {
+    padding: 7px 12px;
+  }
+  #tourTrack {
+    display: none;
+  }
+  #transport {
+    bottom: 8px;
+  }
+  #tourNotice {
+    display: none;
+  }
+  #tourLaunch {
+    bottom: 106px;
+  }
+}
+#tour #stage {
+  background: transparent;
+  padding: 4px 0;
+  color: #fff;
+  text-overflow: ellipsis;
+}
+#tourTitle {
+  min-width: min(268px, 70vw);
+}
+#tour #stage:focus-visible {
+  outline: 2px solid #7fd8fc;
+}
+#tourLaunch {
+  z-index: 2;
+}
+@media (min-width: 1261px) and (max-width: 1390px) {
+  #tourLaunch {
+    bottom: 132px;
+  }
+}
+#panel:has(.detail) {
+  overflow: auto;
+}
+#panel.overviewing .detail > :not(button:nth-last-child(2)),
+#panel.overviewing .heading strong {
+  display: none;
+}
+#panel.overviewing .heading {
+  position: absolute;
+  right: 0;
+  top: 2px;
+  padding: 8px;
+}
+#panel.overviewing .detail {
+  padding: 0 49px 9px 9px;
+}
+#panel.overviewing {
+  max-width: 275px;
+}
+@media (max-width: 710px) {
+  #panel.overviewing:has(.detail) {
+    bottom: 166px;
+    max-width: calc(100vw - 72px);
+  }
+}
