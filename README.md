@@ -8,6 +8,14 @@ Drag to pan, right-drag or Shift-drag to rotate and tilt, and scroll to zoom. On
 
 Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled.
 
+## GitHub Pages
+
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow in `.github/workflows/deploy.yml` builds on pushes to `master` and publishes only `dist/`. The standalone HTML is independent of Pages.
+
+Run `npm test` to check the production build at `/Are3D/` before pushing. If the repository is renamed, update the base in `vite.config.js` and the expected path in `test.mjs`. Public assets loaded at runtime use the same Vite base as the JavaScript and CSS.
+
+Check [deployment runs](https://github.com/jlambert68/Are3D/actions/workflows/deploy.yml) for the commit being published. Once deployment succeeds, open [Åre 3D](https://jlambert68.github.io/Are3D/). The map includes the home marker and tour starting location.
+
 ## Coverage and limitations
 
 This is a visualization for exploring the resort. Check [SkiStar](https://www.skistar.com/en/ski-destinations/are/winter-in-are/weather-and-slopes/) for current operating information. Data are a snapshot. Search includes some unnumbered links, trails and off-piste features. The displayed counts describe database entries. They include parks, duplicate lift numbers and some unnamed points, and may differ from official totals. Approximate route associations are identified in the detail view. Two listings (Järvsvängen and Vesslan) have approximate point locations only. Area filters use approximate zones. Projected path lengths include component segments and may include overlaps.

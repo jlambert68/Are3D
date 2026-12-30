@@ -16,7 +16,10 @@ export const views = [
   ['Tegefjäll', -3180, 715, 3140, 0.34, 0.44],
   ['Overview', -80, 310, 11400, 0, 0.81],
 ]
-export const asset = (path) => window.areAssets?.[path] ?? path
+// The standalone file embeds assets by root key. On Pages the same files
+// live under the Vite base path, including URLs assembled at runtime.
+export const asset = (path) =>
+  window.areAssets?.[path] ?? import.meta.env.BASE_URL + path.slice(1)
 
 export async function makeMap(canvas, onFrame, pick) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })

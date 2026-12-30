@@ -10,12 +10,33 @@ try {
   const p = await b.newPage({ viewport: { width: 1440, height: 910 } })
   const errors = []
   p.on('pageerror', (e) => errors.push(String(e)))
+  const online = process.argv[2] !== 'offline'
+  const pageUrl = new URL(server.resolvedUrls.local[0])
+  const fetched = new Set()
+  p.on('response', (r) => {
+    if (!r.url().startsWith('http')) return
+    const url = new URL(r.url())
+    if (!online || !url.href.startsWith(pageUrl.href) || !r.ok())
+      errors.push(`${r.status()} ${url.href}`)
+    fetched.add(url.pathname)
+  })
   if (process.argv[2] === 'offline') {
     await p.context().setOffline(true)
     await p.goto(new URL('./Are3D.html', import.meta.url).href)
   } else await p.goto(server.resolvedUrls.local[0])
   await p.waitForSelector('#areas button')
   await p.waitForSelector('#labels button')
+  if (online) {
+    assert.equal(pageUrl.pathname, '/Are3D/')
+    for (const file of [
+      'are.json',
+      'winter.jpg',
+      'heights.bin',
+      'outer.bin',
+      'trees.bin',
+    ])
+      assert(fetched.has(pageUrl.pathname + file), 'Missing asset: ' + file)
+  }
   await p.screenshot({ path: '/tmp/map.jpg', quality: 94 })
   if (process.argv[2] === 'views') {
     await p.addStyleTag({ content: 'body > :not(canvas){visibility:hidden}' })

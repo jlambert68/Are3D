@@ -1,5 +1,9 @@
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { resolveConfig } from 'vite'
+const { base } = await resolveConfig({}, 'build')
 const read = (path) => readFileSync(path, 'utf8')
+// Convert deployed URLs back to local dist paths before inlining.
+const readBuilt = (path) => read('dist' + path).replaceAll(base, '/')
 function dataUrl(path) {
   const type =
     {
@@ -18,13 +22,13 @@ const data = Object.fromEntries(
 const license = ['three', 'lucide', '@fontsource-variable/inter']
   .map((pkg) => read('node_modules/' + pkg + '/LICENSE'))
   .join('\n')
-const page = read('dist/index.html')
+const page = readBuilt('/index.html')
   .replaceAll('/mark.svg', data['/mark.svg'])
   .replace(
     /<link rel="stylesheet" crossorigin href="([^"]+)">/,
     (_, path) =>
       '<style>' +
-      read('dist' + path).replace(/\/assets\/[\w.-]+\.woff2/g, dataUrl) +
+      readBuilt(path).replace(/\/assets\/[\w.-]+\.woff2/g, dataUrl) +
       '</style>',
   )
   .replace(
