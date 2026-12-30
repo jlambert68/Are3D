@@ -4,6 +4,8 @@ Open **Are3D.html** directly in a modern WebGL 2 browser. It contains all map as
 
 Drag to pan, right-drag or Shift-drag to rotate and tilt, and scroll to zoom. On touchscreens, drag, pinch or twist. The compass resets north. The target resets the current view. Use the cards along the bottom to move between areas. Tap a line, marker or search result to inspect and save it. Saved places are local to the browser.
 
+Use the **camera** button for six unobstructed views, including Åreskutan, Åre torg, VM 8:an and Gondolen. The bottom cards switch viewpoints. Pan, zoom and rotate as usual. Press **Escape** or **×** to return to the map.
+
 ## Development
 
 Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled.
@@ -20,11 +22,27 @@ Check [deployment runs](https://github.com/jlambert68/Are3D/actions/workflows/de
 
 This is a visualization for exploring the resort. Check [SkiStar](https://www.skistar.com/en/ski-destinations/are/winter-in-are/weather-and-slopes/) for current operating information. Data are a snapshot. Search includes some unnumbered links, trails and off-piste features. The displayed counts describe database entries. They include parks, duplicate lift numbers and some unnamed points, and may differ from official totals. Approximate route associations are identified in the detail view. Two listings (Järvsvängen and Vesslan) have approximate point locations only. Area filters use approximate zones. Projected path lengths include component segments and may include overlaps.
 
-Local coordinates are metres east and south of 13.035° E, 63.411° N. Copernicus GLO-30 is resampled onto a 16 m grid, rendered with 1.36× vertical exaggeration and a 370 m local height origin. Far mountains use a coarser grid. Snow, trees, water appearance, lighting, lift structures and building shapes are modeled. Building footprints are simplified to oriented boxes. This is not a photographic scan.
+Local coordinates are metres east and south of 13.035° E, 63.411° N, with a 370 m height origin. The resort uses a filtered 2 m ArcticDEM grid over 15.36 × 8.19 km. The map uses 1.36× vertical exaggeration. The slope profiles and FPV route use unexaggerated heights. ArcticDEM captures the visible surface. Roofs, trees and stereo matching errors can affect elevation even after filtering. The outer 256 m blend into Copernicus GLO-30, resampled at 16 m intervals. The mesh spacing varies with zoom and distance from the view centre.
+
+Snow, exposed rock, trees, water and lighting are modeled. Forest placement uses ESA WorldCover and mapped clearings. Groomed runs use mapped area polygons where available and estimated widths along line features. Building walls follow 3,484 OSM outlines. Facades, rooflines and heights are estimated where tags are missing. Lift structures follow mapped paths and use mapped pylon positions where available. Heights, spacing between unmapped towers, carriers, cable sag and station geometry are illustrative. The FPV scene uses a smoothed route and its own moving lift models.
 
 ## Source assets
 
-The data files in public are ready to use. Optional regeneration on Linux requires Python with requests, numpy, Pillow, scipy and shapely. From the project root run scripts/osm.py, scripts/elevation.py, scripts/model.py and scripts/terrain.py in that order with Python. Intermediate files are written to /tmp. A fresh download can change features, so recheck manual assignments against the new snapshot. The thumbnails are local captures of the six views. Run `node test.mjs views` after building to capture them in /tmp.
+The data files in public are ready to use. Optional regeneration on Linux requires Python with requests, numpy, Pillow, scipy, shapely, GDAL with Python bindings and the PROJ EGM96 grid at `/usr/share/proj/egm96_15.gtx`. Run the following from the project root.
+
+```sh
+python3 scripts/osm.py
+python3 scripts/elevation.py
+python3 scripts/arctic.py
+python3 scripts/model.py
+python3 scripts/terrain.py
+```
+
+Intermediate files go to /tmp. A fresh download can change features, so recheck manual assignments against the new snapshot. The terrain step filters canopy and roof elevations, applies a geoid correction, and writes the local grid as gzip-compressed, row-differenced 16-bit heights at ⅛ m intervals. Browsers decode this asset using DecompressionStream. Run `node test.mjs views` and `node test.mjs scenic` after building to capture the twelve thumbnails in /tmp.
+
+Porter, Claire, et al. (2023), [ArcticDEM, Version 4.1](https://doi.org/10.7910/DVN/3VDC4W), Harvard Dataverse V1, mosaics accessed 2026-12-30 via [AWS Open Data](https://registry.opendata.aws/pgc-arcticdem/). DEMs provided by the Polar Geospatial Center under NSF-OPP awards 1043681, 1559691, 1542736, 1810976, and 2129685. Reprojected, filtered and blended under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Forest mask adapted from [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221), © ESA WorldCover project, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0. Derived feature database in public/are.json under the same license. Run and lift references were cross-checked against SkiStar's area lists.
 
@@ -34,7 +52,7 @@ Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbu
 
 Välj **Hem** för att markera Övre Hermelinen 4 i Björnen och visa rutten. **FPV · Hem till Åre** startar turen direkt. Du kan pausa med mellanslag, dra i tidslinjen, välja en etapp i menyn uppe till vänster och återgå till kartan med Escape. Välj separata uppspelningshastigheter för skidåkning och liftar. Liftreglaget styr också Bergbanan.
 
-Rutten är en simulerad färd på cirka 6,65 km. Den går från Björnen via B40, Hermelinbacken, B37, Fjällblicken och Fjällgården till Bergbanans station vid Åre torg. Den utgår från kartunderlag och använder uppskattade anslutningar, bland annat från huset och vid liftbytena. Husmarkören bygger på adresspunkten för [Övre Hermelinen 4B](https://www.hitta.se/j%C3%A4mtlands%2Bl%C3%A4n/%C3%A5re/bj%C3%B6rnen%2B%C3%B6vre%2Bhermelinen%2B4b/omr%C3%A5de/63.386505%3A13.160022). Kartan och den fristående filen innehåller hemadressen. [Fjällgården beskriver förbindelsen med Åre torg](https://www.fjallgarden.se/bergbanan).
+Rutten är en simulerad färd på cirka 6,64 km. Den går från Björnen via B40, Hermelinbacken, B37, Fjällblicken och Fjällgården till Bergbanans station vid Åre torg. Den utgår från kartunderlag och använder uppskattade anslutningar, bland annat från huset och vid liftbytena. Husmarkören bygger på adresspunkten för [Övre Hermelinen 4B](https://www.hitta.se/j%C3%A4mtlands%2Bl%C3%A4n/%C3%A5re/bj%C3%B6rnen%2B%C3%B6vre%2Bhermelinen%2B4b/omr%C3%A5de/63.386505%3A13.160022). Kartan och den fristående filen innehåller hemadressen. [Fjällgården beskriver förbindelsen med Åre torg](https://www.fjallgarden.se/bergbanan).
 
 I FPV-läget används terrängens naturliga höjdskala med lokalt utjämnad snöyta. Granar, husfasader, spår, liftstolar, skyltar och stationer är modellerade. Använd inte simuleringen för navigering. Kontrollera skyltning, öppettider och aktuellt pistläge på plats.
 
@@ -46,6 +64,6 @@ Välj en nedfart direkt på kartan eller via sökningen. Dra längs grafen, anv�
 
 Profilen använder den oförstorade höjdmodellen. Längs den kartlagda linjen tas ett prov minst var åttonde meter. Lutningen beräknas som höjdskillnaden delad med det horisontella avståndet längs linjen, över ungefär 60 meter med kortare intervall vid ändpunkterna. Medelvärdet beräknas från hela delens fallhöjd och horisontella längd. Negativa värden anger motlut. Färgerna bygger på lutningens storlek och övergår mjukt vid 8°, 15° och 25° med två graders toning på vardera sidan. Skalan är vald för visualiseringen och ändrar inte den registrerade svårighetsgraden.
 
-Modellens grundupplösning är cirka 30 meter. Träd, byggnader, snötäcke och preparering kan påverka skillnaden mellan modellen och verklig pist. Diagrammet är inte en exakt mätning av snöytan.
+I skidområdet används en filtrerad ytmodell med två meters rutavstånd. Utanför området används en grövre modell med cirka 30 meters grundupplösning. Träd, byggnader, snötäcke och preparering kan påverka skillnaden mellan modellen och verklig pist. Diagrammet är inte en exakt mätning av snöytan.
 
 Run `npm run portable` followed by `node test-profile.mjs` to check the slope calculation, split paths and interaction in the standalone file.

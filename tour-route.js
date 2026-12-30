@@ -140,6 +140,21 @@ export function makeRoute(features, height) {
       end: total + length,
       lift: ['chair', 'rail', 'tow'].includes(type),
     }
+    // Project the mapped B37 supports onto the smoothed camera trajectory.
+    if (type === 'chair') {
+      section.towers = nodes.slice(1, -1).map((node) => {
+        let nearest = 0,
+          best = Infinity
+        line.forEach((p, j) => {
+          const dist = (node.x - p.x) ** 2 + (node.z - p.z) ** 2
+          if (dist < best) {
+            best = dist
+            nearest = j
+          }
+        })
+        return total + (length * nearest) / (line.length - 1)
+      })
+    }
     total += length
     return section
   })

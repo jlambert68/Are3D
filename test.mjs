@@ -9,6 +9,9 @@ const b = await chromium.launch({
 try {
   const p = await b.newPage({ viewport: { width: 1440, height: 910 } })
   const errors = []
+  p.on('console', (e) => {
+    if (e.type() === 'error') errors.push(e.text().slice(0, 800))
+  })
   p.on('pageerror', (e) => errors.push(String(e)))
   const online = process.argv[2] !== 'offline'
   const pageUrl = new URL(server.resolvedUrls.local[0])
@@ -32,24 +35,33 @@ try {
       'are.json',
       'winter.jpg',
       'heights.bin',
+      'relief.bin',
       'outer.bin',
       'trees.bin',
     ])
       assert(fetched.has(pageUrl.pathname + file), 'Missing asset: ' + file)
   }
   await p.screenshot({ path: '/tmp/map.jpg', quality: 94 })
-  if (process.argv[2] === 'views') {
+  const scenic = process.argv[2] === 'scenic'
+  if (process.argv[2] === 'views' || scenic) {
+    if (scenic) await p.click('#camera')
     await p.addStyleTag({ content: 'body > :not(canvas){visibility:hidden}' })
-    await p.setViewportSize({ width: 720, height: 465 })
-    for (let i = 0; i < 6; i++) {
+    if (!scenic) await p.setViewportSize({ width: 720, height: 465 })
+    for (let i = scenic ? 6 : 0; i < (scenic ? 12 : 6); i++) {
       await p.evaluate(
         (i) => document.querySelector('[data-area="' + i + '"]').click(),
         i,
       )
-      await p.waitForTimeout(1700)
+      await p.waitForTimeout(scenic ? 2500 : 1700)
       await p.screenshot({ path: '/tmp/view' + i + '.jpg', quality: 95 })
     }
+    assert.deepEqual(errors, [])
   } else {
+    await p.click('#camera')
+    assert(await p.locator('#labels').isHidden())
+    assert.equal(await p.locator('[data-area="8"]').innerText(), 'VM 8:an')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#labels button')
     await p.click('[data-cat="Slopes"]')
     const count = () => p.locator('[data-index]').count()
     const total = await count()

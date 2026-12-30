@@ -55,7 +55,12 @@ try {
   await p.selectOption('#skiRate', '2')
   const initial = Number(await p.locator('#seek').inputValue())
   await p.click('#playRide')
-  await p.waitForTimeout(1100)
+  // Wait for playback to advance after resizing the software WebGL viewport.
+  await p.waitForFunction(
+    (start) => Number(document.querySelector('#seek').value) > start,
+    initial,
+    { timeout: 10000 },
+  )
   await p.screenshot({ path: '/tmp/fpvmobile.jpg' })
   assert(Number(await p.locator('#seek').inputValue()) > initial)
   assert.equal(await p.locator('#liftRate').inputValue(), '16')

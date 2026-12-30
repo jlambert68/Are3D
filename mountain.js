@@ -1,0 +1,293 @@
+import * as T from 'three'
+import { randomSequence, texture, winterSky } from './tour-land'
+import { spruce } from './tour-props'
+
+export async function elevations(bytes) {
+  const stream = new Blob([bytes])
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip'))
+  const grid = new Uint16Array(await new Response(stream).arrayBuffer())
+  if (grid.length !== 7681 * 4097) throw Error('Invalid resort elevation grid')
+  for (let row = 0; row < grid.length; row += 7681) {
+    for (let i = row + 1; i < row + 7681; i++) grid[i] += grid[i - 1]
+  }
+  return grid
+}
+
+export function heightField(parent, fine, relief) {
+  return (x, z) => {
+    const local = x >= -7168 && x < 8192 && z >= -4096 && z < 4096
+    const data = local ? fine : parent
+    const stride = local ? 7681 : 1793
+    const u = local
+      ? (x + 7168) / 2
+      : T.MathUtils.clamp(x / 16 + 896, 0, 1791.999)
+    const v = local
+      ? (z + 4096) / 2
+      : T.MathUtils.clamp(z / 16 + 640, 0, 1279.999)
+    const i = Math.floor(u) + Math.floor(v) * stride
+    const s = u - Math.floor(u),
+      t = v - Math.floor(v)
+    const a = data[i] * (1 - s) + data[i + 1] * s
+    const b = data[i + stride] * (1 - s) + data[i + stride + 1] * s
+    return ((a * (1 - t) + b * t) / (local ? 8 : 4) - 370) * relief
+  }
+}
+
+// A single continuous mesh shares edges across all resolutions. Snap rings to
+// the parent grid to keep features stationary when the camera moves.
+function axis(center, extent, step) {
+  const coords = []
+  for (let i = -extent; i <= extent; i += step) {
+    const range = Math.abs(i - center)
+    if (
+      i % 128 === 0 ||
+      (range < 6144 && i % 64 === 0) ||
+      (range < 3072 && i % 32 === 0) ||
+      (range < 1536 && i % 16 === 0) ||
+      (range < 768 && i % 8 === 0) ||
+      (range < 384 && i % 4 === 0) ||
+      range < 192
+    )
+      coords.push(i)
+  }
+  return coords
+}
+
+export function terrainGrid(height, x, z, step) {
+  const xs = axis(x, 14336, step),
+    zs = axis(z, 10240, step)
+  // Build directly into typed buffers. A high-detail PlaneGeometry would
+  // otherwise allocate millions of temporary JS numbers on every pan.
+  const geo = new T.BufferGeometry()
+  const count = xs.length * zs.length
+  const position = new T.BufferAttribute(new Float32Array(count * 3), 3)
+  const uv = new T.BufferAttribute(new Float32Array(count * 2), 2)
+  const indices = new Uint32Array(6 * (xs.length - 1) * (zs.length - 1))
+  let cursor = 0
+  for (let j = 1; j < zs.length; j++)
+    for (let i = 1; i < xs.length; i++) {
+      const d = j * xs.length + i,
+        b = d - 1,
+        c = d - xs.length,
+        a = c - 1
+      indices[cursor++] = a
+      indices[cursor++] = b
+      indices[cursor++] = c
+      indices[cursor++] = b
+      indices[cursor++] = d
+      indices[cursor++] = c
+    }
+  geo.setIndex(new T.BufferAttribute(indices, 1))
+  geo.setAttribute('position', position)
+  geo.setAttribute('uv', uv)
+  let k = 0
+  for (const z of zs)
+    for (const x of xs) {
+      position.setXYZ(k, x, height(x, z), z)
+      uv.setXY(k++, 0.5 + (x + 2) / 28672, 0.5 - (z + 2) / 20480)
+    }
+  geo.computeVertexNormals()
+  return geo
+}
+
+// Render road widths and wheel tracks into a camera-local texture. Sampling it
+// in the snow shader keeps the roads flush against the changing terrain mesh.
+function roadLayer(streets) {
+  const origin = new T.Vector2(100000, 100000)
+  const map = texture(() => {}, 2048)
+  map.wrapS = map.wrapT = T.ClampToEdgeWrapping
+  const ctx = map.image.getContext('2d')
+  const paths = streets.map(([w, line]) => {
+    const path = new Path2D()
+    const bounds = new T.Box2()
+    for (const [x, z] of line) {
+      path.lineTo(x, z)
+      bounds.expandByPoint(new T.Vector2(x, z))
+    }
+    return { path, bounds, width: [0, 3.8, 6, 9][w] }
+  })
+  function draw(x, z) {
+    origin.set(x, z)
+    ctx.setTransform(4, 0, 0, 4, 1024 - 4 * x, 1024 - 4 * z)
+    ctx.clearRect(x - 256, z - 256, 512, 512)
+    ctx.lineJoin = ctx.lineCap = 'round'
+    const box = new T.Box2().setFromCenterAndSize(
+      origin,
+      new T.Vector2(536, 536),
+    )
+    const local = paths.filter((t) => box.intersectsBox(t.bounds))
+    for (const [scale, color] of [
+      [1.24, '#f1f5ff'],
+      [1, '#949cac'],
+      [0.76, '#606d7a'],
+      [0.58, '#828996'],
+      [0.29, '#626974'],
+      [0.14, '#939aaa'],
+    ]) {
+      ctx.strokeStyle = color
+      for (const { path, width } of local) {
+        ctx.lineWidth = width * scale
+        ctx.stroke(path)
+      }
+    }
+    map.needsUpdate = true
+  }
+  return { map, origin, draw }
+}
+
+function snowMaterial(map, roads) {
+  const mat = new T.MeshLambertMaterial({ map })
+  const rand = randomSequence(713)
+  const grain = texture((c, w, h) => {
+    const data = c.createImageData(w, h)
+    for (let i = 0; i < w * h; i++) {
+      const n = rand() * 255
+      data.data.set([n, n, n, 255], i * 4)
+    }
+    c.putImageData(data, 0, 0)
+  })
+  grain.colorSpace = T.NoColorSpace
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.grain = { value: grain }
+    shader.uniforms.roadMap = { value: roads.map }
+    shader.uniforms.centerXZ = { value: roads.origin }
+    shader.vertexShader =
+      'varying vec2 terrain;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n terrain=vec2(position.y,normal.y);',
+      )
+    shader.fragmentShader =
+      'varying vec2 terrain;uniform sampler2D grain,roadMap;uniform vec2 centerXZ;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+      #include <map_fragment>
+      vec2 m = vMapUv * vec2(28672.,20480.);
+      float frost = texture2D(grain, m / 36.).r - .5;
+      float drift = texture2D(grain, m / vec2(2200.,420.)).r - .5;
+      float grit = texture2D(grain, m / 225.).r - .5;
+      vec2 coord = (m - vec2(14338.,10238.) - centerXZ*vec2(1.,-1.))/512.;
+      vec4 street = texture2D(roadMap, coord+.5);
+      float mask = 1.-smoothstep(.35,.5,max(abs(coord.x),abs(coord.y)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, street.rgb, street.a*mask*.88);
+      // Wind-scoured faces. Break up the baked rock boundary at several
+      // scales, with finer streaks along the contour of the cliff.
+      vec2 uvRock = vec2(m.x+.38*m.y, terrain.x*.85+m.y*.13);
+      float ledge = texture2D(grain, uvRock/vec2(4600.,1200.)).r-.5;
+      float fissure = texture2D(grain, uvRock/vec2(1050.,285.)).r-.5;
+      float mineral = ledge*.52 + fissure*.32 + grit*.23;
+      float alpine = smoothstep(480.,860.,terrain.x);
+      float cliff = 1.-smoothstep(.72,.93,terrain.y);
+      float vein = smoothstep(.49,.62,cliff*.62+mineral);
+      vec3 stone = vec3(.115,.125,.148)*(.96+1.35*mineral);
+      diffuseColor.rgb=mix(diffuseColor.rgb,stone,alpine*vein*.78);
+      diffuseColor.rgb+=alpine*cliff*smoothstep(.15,.38,-mineral)*vec3(.24,.28,.31);
+      float dark = 1. - smoothstep(.055,.4,diffuseColor.g);
+      diffuseColor.rgb *= 1. + (.31 + dark*.55) * (frost + drift*.4 + grit*.65);
+    `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+      // The winter mosaic already includes long-range relief and cast shade.
+      // Keep that exposure while adding nearby shadows and ridge highlights.
+      outgoingLight = mix(diffuseColor.rgb, outgoingLight * 1.04, .72);
+      #include <opaque_fragment>
+    `,
+        )
+  }
+  return mat
+}
+
+export function mountain(scene, map, height, surface, streets) {
+  const roads = roadLayer(streets)
+  const sky = winterSky()
+  const land = new T.Mesh(surface.geometry, snowMaterial(map, roads))
+  land.receiveShadow = true
+  const sun = new T.DirectionalLight(0xffefd7, 2.7)
+  const shadow = sun.shadow
+  shadow.mapSize.set(2048, 2048)
+  shadow.bias = -0.00038
+  shadow.normalBias = 0.28
+  Object.assign(shadow.camera, {
+    left: -210,
+    right: 210,
+    top: 210,
+    bottom: -210,
+    near: 1,
+    far: 1300,
+  })
+  shadow.camera.updateProjectionMatrix()
+  scene.add(
+    sky,
+    land,
+    sun,
+    sun.target,
+    new T.HemisphereLight(0xd0e5ff, 0xa0b2ca, 1.77),
+  )
+  let previous = ''
+  return (camera, x, z, d) => {
+    sky.position.copy(camera.position)
+    sun.castShadow = d < 1100
+    // Keep precision at distance without clipping nearby chair hardware.
+    const near = T.MathUtils.clamp(d * 0.012, 1.2, 38)
+    if (camera.near !== near) {
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
+    sun.target.position.set(x, height(x, z), z)
+    sun.position.copy(sun.target.position).add(new T.Vector3(-480, 310, 195))
+    const step = d < 440 ? 2 : d < 920 ? 4 : d < 1900 ? 8 : d < 3700 ? 16 : 32
+    const snap = step * 32
+    const cx = Math.round(x / snap) * snap,
+      cz = Math.round(z / snap) * snap
+    const key = [cx, cz, step].join(',')
+    if (key !== previous) {
+      if (land.geometry !== surface.geometry) land.geometry.dispose()
+      land.geometry = terrainGrid(height, cx, cz, step)
+      if (step <= 4) roads.draw(cx, cz)
+      else roads.origin.set(100000, 100000)
+      previous = key
+    }
+  }
+}
+
+export function woodland(trees, height) {
+  const forest = new T.Group()
+  const { g, mat } = spruce()
+  mat.alphaTest = 0.34
+  mat.map.anisotropy = 1
+  const matrix = new T.Matrix4(),
+    rand = randomSequence(4371)
+  const groups = new Map()
+  for (let i = 0; i < trees.length; i += 2) {
+    const x = trees[i],
+      z = trees[i + 1]
+    const key = Math.floor(x / 384) + 100 * Math.floor(z / 384)
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push([x, z])
+  }
+  for (const group of groups.values()) {
+    const mesh = new T.InstancedMesh(g, mat, group.length * 2)
+    for (const [i, [x, z]] of group.entries()) {
+      const y = height(x, z)
+      const h = (9 + rand() * 15) * T.MathUtils.clamp(1.42 - y / 1000, 0.4, 1)
+      const w = h * (0.41 + rand() * 0.23)
+      const rotation = rand() * Math.PI
+      const color = new T.Color().setScalar(0.56 + rand() * 0.58)
+      for (let j = 0; j < 2; j++) {
+        matrix.makeRotationY(rotation + (j * Math.PI) / 2)
+        matrix.scale(new T.Vector3(w, h, w)).setPosition(x, y - 1.6, z)
+        mesh.setMatrixAt(i * 2 + j, matrix)
+        mesh.setColorAt(i * 2 + j, color)
+      }
+    }
+    mesh.computeBoundingSphere()
+    mesh.castShadow = true
+    forest.add(mesh)
+  }
+  return forest
+}

@@ -1,3 +1,12 @@
+import {
+  mountain,
+  terrainGrid,
+  woodland,
+  elevations,
+  heightField,
+} from './mountain'
+import { village } from './village'
+import { liftNetwork } from './lifts'
 import * as T from 'three'
 import { home, makeRoute } from './tour-route'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
@@ -15,6 +24,12 @@ export const views = [
   ['Duved', -5070, 460, 4250, -0.34, 0.42],
   ['Tegefjäll', -3180, 715, 3140, 0.34, 0.44],
   ['Overview', -80, 310, 11400, 0, 0.81],
+  ['Åreskutan', 2680, -2020, 1580, 1.08, 0.31],
+  ['Åre torg', 2210, 1195, 245, -0.25, 0.33],
+  ['VM 8:an', 1298, 277, 56, 2.74, 0.44],
+  ['Gondolen', 1754, -1169, 65, 2.45, 0.29],
+  ['Kabinbanan', 2139, -278, 178, 1.86, 0.31],
+  ['Björnen', 6230, 2733, 134, -0.47, 0.34],
 ]
 // The standalone file embeds assets by root key. On Pages the same files
 // live under the Vite base path, including URLs assembled at runtime.
@@ -25,57 +40,35 @@ export async function makeMap(canvas, onFrame, pick) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8))
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(39, 1, 6, 75000)
+    camera = new T.PerspectiveCamera(39, 1, 1.2, 75000)
   const buffer = (url) => fetch(asset(url)).then((r) => r.arrayBuffer())
-  const [outer, dem, texture, trees, { features, buildings }] =
-    await Promise.all([
-      buffer('/outer.bin').then((a) => new Uint16Array(a)),
-      buffer('/heights.bin').then((a) => new Uint16Array(a)),
-      new T.TextureLoader().loadAsync(asset('/winter.jpg')),
-      buffer('/trees.bin').then((a) => new Int16Array(a)),
-      fetch(asset('/are.json')).then((r) => r.json()),
-    ])
+  const [
+    outer,
+    dem,
+    texture,
+    trees,
+    { features, buildings, footprints, streets, pylons },
+    fine,
+  ] = await Promise.all([
+    buffer('/outer.bin').then((a) => new Uint16Array(a)),
+    buffer('/heights.bin').then((a) => new Uint16Array(a)),
+    new T.TextureLoader().loadAsync(asset('/winter.jpg')),
+    buffer('/trees.bin').then((a) => new Int16Array(a)),
+    fetch(asset('/are.json')).then((r) => r.json()),
+    buffer('/relief.bin').then(elevations),
+  ])
   features.unshift(home)
   const relief = 1.36
-  function height(x, z) {
-    const u = clamp(x / 16 + 896, 0, 1791.999),
-      w = clamp(z / 16 + 640, 0, 1279.999)
-    const i = Math.floor(u) + Math.floor(w) * 1793,
-      s = u % 1,
-      t = w % 1
-    const lerp = (j) => dem[j] * (1 - s) + dem[j + 1] * s
-    return ((lerp(i) * (1 - t) + lerp(i + 1793) * t) * 0.25 - 370) * relief
-  }
+  const height = heightField(dem, fine, relief)
   const point = ([x, z], extra = 0) => v(x, height(x, z) + extra, z)
   texture.colorSpace = T.SRGBColorSpace
   texture.anisotropy = 4
   scene.fog = new T.Fog(0xbcd6f2, 3400, 13400)
   const mat = new T.MeshBasicMaterial({ map: texture })
-  // Preserve 16 m sampling in the ski areas and coarsen the outer landscape.
-  const grid = (size, near) => {
-    const side = [0]
-    for (let i = 1; i <= size; i++)
-      if (i < near ? i % 2 === 0 : i % 7 === 0 || i === size) side.push(i * 16)
-    return [
-      ...side
-        .slice(1)
-        .reverse()
-        .map((x) => -x),
-      ...side,
-    ]
-  }
-  const xs = grid(896, 425),
-    zs = grid(640, 205)
-  const land = new T.PlaneGeometry(1, 1, xs.length - 1, zs.length - 1)
-  const { position, uv } = land.attributes
-  let k = 0
-  for (const z of zs)
-    for (const x of xs) {
-      position.setXYZ(k, x, height(x, z), z)
-      uv.setXY(k++, 0.5 + x / 28672, 0.5 - z / 20480)
-    }
-  const surface = new T.Mesh(land, mat)
-  scene.add(surface)
+  const surface = new T.Mesh(terrainGrid(height, 0, 0, 32), mat)
+  const moveTerrain = mountain(scene, texture, height, surface, streets)
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
   // Lower-resolution Copernicus surface for the surrounding mountains.
   const horizon = new T.PlaneGeometry(86016, 81920, 336, 320).rotateX(
     -Math.PI / 2,
@@ -109,113 +102,16 @@ export async function makeMap(canvas, onFrame, pick) {
     new T.MeshBasicMaterial({ vertexColors: true }),
   )
   scene.add(horizonMesh)
-  const houses = new T.Group(),
-    forest = new T.Group()
+  const houses = village({ buildings, footprints }, height)
+  const forest = woodland(trees, height)
+  const lifts = liftNetwork(scene, height, pylons)
   scene.add(houses, forest)
-  const matrix = new T.Matrix4(),
-    dummy = new T.Object3D()
-  const blocks = new T.InstancedMesh(
-    new T.BoxGeometry(),
-    new T.MeshBasicMaterial(),
-    buildings.length,
-  )
-  const gable = new T.PlaneGeometry(1, 1, 1, 2).rotateX(-Math.PI / 2)
-  const roofColors = []
-  for (let j = 0; j < 6; j++) {
-    gable.attributes.position.setY(j, j === 2 || j === 3 ? 1 : 0)
-    const l = j > 3 ? 0.46 : 1
-    roofColors.push(l * 0.96, l * 0.98, l)
-  }
-  gable.setAttribute('color', new T.Float32BufferAttribute(roofColors, 3))
-  const roof = new T.InstancedMesh(
-    gable,
-    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
-    buildings.length,
-  )
-  buildings.forEach(([x, z, w, d, a, h], i) => {
-    dummy.rotation.y = -a
-    dummy.position.set(x, height(x, z) + h * 0.4 - 3, z)
-    dummy.scale.set(w, h * 2 + 6, d)
-    dummy.updateMatrix()
-    blocks.setMatrixAt(i, dummy.matrix)
-    blocks.setColorAt(
-      i,
-      new T.Color([0x495c71, 0x854d41, 0x697381, 0x68534d, 0x334557][i % 5]),
-    )
-    dummy.scale.set(w + 1.6, Math.min(4, d * 0.24), d + 1.6)
-    dummy.position.y += h + 3
-    dummy.updateMatrix()
-    roof.setMatrixAt(i, dummy.matrix)
-  })
-  houses.add(blocks, roof)
-  const pine = new T.ConeGeometry(1, 1, 5, 1, true).toNonIndexed()
-  const tint = []
-  pine.computeVertexNormals()
-  for (let i = 0; i < pine.attributes.position.count; i++) {
-    const bright = pine.attributes.position.getY(i) > 0
-    const l = bright ? 0.81 : 0.09 + 0.09 * pine.attributes.normal.getX(i)
-    tint.push(0.79 * l, 0.91 * l, l)
-  }
-  pine.setAttribute('color', new T.Float32BufferAttribute(tint, 3))
-  const needles = new T.MeshBasicMaterial({ vertexColors: true })
-  const groups = new Map()
-  for (let i = 0; i < trees.length; i += 2) {
-    const x = trees[i],
-      z = trees[i + 1],
-      id = Math.floor(x / 640) + 100 * Math.floor(z / 640)
-    if (!groups.has(id)) groups.set(id, [])
-    groups.get(id).push([x, z])
-  }
-  for (const group of groups.values()) {
-    const pines = new T.InstancedMesh(pine, needles, group.length)
-    group.forEach(([x, z], i) => {
-      const h = 12 + ((i * 71) % 19)
-      matrix
-        .makeScale(h * 0.215, h, h * 0.215)
-        .setPosition(x, height(x, z) + h * 0.35, z)
-      pines.setMatrixAt(i, matrix)
-    })
-    pines.computeBoundingSphere()
-    forest.add(pines)
-  }
   let state = views[0].slice(1),
     animation,
     dirty = true,
     selected
   const routes = new T.Group()
   scene.add(routes)
-  // Approximate structures follow the mapped lift alignment.
-  function buildLift(f) {
-    const cabin = f.kind === 'gondola' || f.kind === 'cable_car'
-    const parts = []
-    for (let i = 0; i < f.lines.length; i += 6) {
-      const [x, y, z, u, , w] = f.lines.slice(i, i + 6)
-      const angle = Math.atan2(u - x, w - z)
-      const box = (dy, width, h, depth, color) =>
-        parts.push({ x, y: y + dy, z, angle, width, h, depth, color })
-      if (i % 36 === 0) {
-        box(-15, 1.3, 32, 1.3, 0x596373)
-        box(0, 10, 1.4, 1.8, 0x374555)
-      } else if (i % 18 === 6 && (cabin || f.kind === 'chair_lift')) {
-        box(-2, 0.4, 4, 0.4, 0x263344)
-        box(-4, 5, 1.2, 2.7, 0xcc3c34)
-        if (cabin) box(-6, 4.8, 3, 2.5, 0x233d57)
-      }
-    }
-    const mesh = new T.InstancedMesh(liftGeo, liftMat, parts.length)
-    parts.forEach(({ x, y, z, width, h, depth, angle, color }, i) => {
-      dummy.position.set(x, y, z)
-      dummy.rotation.y = angle
-      dummy.scale.set(width, h, depth)
-      dummy.updateMatrix()
-      mesh.setMatrixAt(i, dummy.matrix)
-      mesh.setColorAt(i, new T.Color(color))
-    })
-    f.model = mesh
-    scene.add(mesh)
-  }
-  const liftGeo = new T.BoxGeometry(),
-    liftMat = new T.MeshBasicMaterial()
   for (const [index, f] of features.entries()) {
     if (f.cat === 'Slopes')
       f.profiles = profiles(f.paths, (x, z) => height(x, z) / relief, relief)
@@ -250,7 +146,7 @@ export async function makeMap(canvas, onFrame, pick) {
         f.anchor = pts[Math.floor(pts.length / 2)]
       }
     }
-    if (aerial && f.lines.length) buildLift(f)
+    if (f.cat === 'Lifts' && f.lines.length) lifts.add(f)
     f.elevation = Math.round((f.anchor.y - offset) / relief + 370)
     f.zone =
       f.anchor.x < -4200
@@ -269,6 +165,7 @@ export async function makeMap(canvas, onFrame, pick) {
     height: (x, z) => height(x, z) / relief,
     trees,
     buildings,
+    footprints,
     horizon: horizonMesh,
     surface,
     relief,
@@ -284,6 +181,7 @@ export async function makeMap(canvas, onFrame, pick) {
     }
   }
   function update(filter, chosen, opts, branch = 0) {
+    routes.visible = !opts.scenic
     selected = chosen
     forest.visible = opts.trees
     houses.visible = opts.buildings
@@ -517,16 +415,19 @@ export async function makeMap(canvas, onFrame, pick) {
       )
       camera.position.y = Math.max(
         camera.position.y,
-        height(camera.position.x, camera.position.z) + 110,
+        height(camera.position.x, camera.position.z) + Math.min(110, d * 0.14),
       )
-      camera.lookAt(x, y, z)
+      camera.lookAt(x, y + Math.max(0, 1 - d / 260) * 6, z)
+      moveTerrain(camera, x, z, d)
+      lifts.move(camera.position, d)
+      houses.userData.move(camera.position)
       camera.updateMatrixWorld()
       scene.fog.near = d * 0.76
       scene.fog.far = d + 15700
       for (const tile of forest.children)
         tile.visible =
           tile.boundingSphere.center.distanceTo(camera.position) <
-          Math.min(4900, d + 1350)
+          Math.min(4100, d + 1450)
       for (const line of routes.children)
         line.material.linewidth =
           line.userData.width * clamp(5800 / d, 0.65, 1.32)
@@ -540,7 +441,7 @@ export async function makeMap(canvas, onFrame, pick) {
   let moved = 0
   function zoom(factor) {
     animation = null
-    state[2] = clamp(state[2] * factor, 170, 15500)
+    state[2] = clamp(state[2] * factor, 34, 15500)
     dirty = true
   }
   canvas.onwheel = (e) => {
@@ -592,7 +493,7 @@ export async function makeMap(canvas, onFrame, pick) {
   canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
   canvas.onpointerup = (e) => {
     pointers.delete(e.pointerId)
-    if (moved > 5 || e.button !== 0) return
+    if (!routes.visible || moved > 5 || e.button !== 0) return
     ray.setFromCamera(
       new T.Vector2(
         (e.clientX / innerWidth) * 2 - 1,
@@ -622,8 +523,6 @@ export async function makeMap(canvas, onFrame, pick) {
     ride(callback) {
       animation = null
       rideFrame = callback
-      renderer.shadowMap.enabled = !!callback
-      renderer.shadowMap.type = T.PCFShadowMap
       dirty = true
     },
     update,

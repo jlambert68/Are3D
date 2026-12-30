@@ -61,6 +61,9 @@
           <path fill="#19253c" d="M13 11 6 29 13 25Z" />
         </svg>
       </button>
+      <button id="camera" title="Scenic views" aria-pressed="false">
+        <span data-icon="Camera"></span>
+      </button>
       <button id="mode" title="Switch between 2D and 3D">2D</button>
       <button id="reset" title="Reset view">
         <span data-icon="LocateFixed"></span>
@@ -76,7 +79,11 @@
       </button>
     </aside>
     <div id="areas" aria-label="Resort views"></div>
-    <footer><button id="credits">© OpenStreetMap · Copernicus</button></footer>
+    <footer>
+      <button id="credits">
+        © OpenStreetMap · Copernicus · ArcticDEM · ESA
+      </button>
+    </footer>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

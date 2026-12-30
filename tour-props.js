@@ -1,3 +1,4 @@
+import { village } from './village'
 import * as T from 'three'
 import { texture, randomSequence } from './tour-land'
 import { clamp, smooth } from './tour-route'
@@ -5,7 +6,8 @@ const { PI, sin, cos } = Math
 const vec = (...a) => new T.Vector3(...a)
 const up = vec(0, 1, 0)
 const rand = randomSequence(342)
-function spruce() {
+export function spruce() {
+  const rand = randomSequence(1452)
   const map = texture(
     (c, w, h) => {
       c.lineCap = 'round'
@@ -19,12 +21,12 @@ function spruce() {
       }
       stroke(w / 2, 120, w / 2, h, 15, '#413e39')
       const needles = ['#344b55', '#26434c', '#41545b', '#35545d']
-      for (let j = 0; j < 52; j++) {
-        const root = 894 - j * 16.5
+      for (let j = 0; j < 71; j++) {
+        const root = 902 - j * 12.35 + rand() * 15
         const spread = (root / 900) ** 0.87
         const side = j % 2 ? 1 : -1
         const reach = side * (11 + spread * (122 + 115 * rand()))
-        const depth = 0.56 + rand() * 0.63
+        const depth = 0.37 + rand() * 1.14
         const hue = needles[j % 4]
         for (let k = 0; k < 48; k++) {
           const t = k / 48,
@@ -41,8 +43,8 @@ function spruce() {
           const t = k / 18,
             x = w / 2 + reach * t,
             y = root + depth * spread * (148 * t - 50 * t * t)
-          const size = (0.38 + spread) * (0.8 + rand() * 0.6) * (1 - 0.41 * t)
-          if (rand() > 0.15) {
+          const size = (0.36 + spread) * (0.34 + rand() * 0.97) * (1 - 0.41 * t)
+          if (rand() > 0.28) {
             stroke(
               x,
               y + 5,
@@ -60,6 +62,18 @@ function spruce() {
               '#d7e5f4',
             )
             stroke(x, y - 5, x + side * 10 * size, y - 1, 9 * size, '#fffcfa')
+            for (let t = 0; t < 6; t++) {
+              const u = x + side * rand() * 13
+              const tip = y + rand() * 12
+              stroke(
+                u,
+                tip,
+                u + side * size * 8,
+                tip + size * rand() * 26,
+                2 + rand() * 3,
+                rand() > 0.42 ? '#abc0d3' : '#ecf5ff',
+              )
+            }
           }
         }
       }
@@ -77,39 +91,10 @@ function spruce() {
   })
   return { g, mat }
 }
-function siding() {
-  return texture((c, w, h) => {
-    c.fillStyle = '#eee4dc'
-    c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 64; i++) {
-      c.fillStyle = i % 2 ? '#a8978d' : '#ccb9a5'
-      c.fillRect(i * 8, 0, 1, h)
-    }
-    for (let y of [65, 216])
-      for (let x of [30, 164, 309, 421]) {
-        c.fillStyle = '#615248'
-        c.fillRect(x - 9, y - 7, 84, 86)
-        c.fillStyle = '#fff9eb'
-        c.fillRect(x - 7, y - 7, 80, 82)
-        const gr = c.createLinearGradient(0, y, 0, y + 68)
-        gr.addColorStop(0, '#1f384a')
-        gr.addColorStop(1, rand() < 0.25 ? '#ffc588' : '#96b2c7')
-        c.fillStyle = gr
-        c.fillRect(x, y, 66, 68)
-        c.fillStyle = '#ffffff'
-        c.fillRect(x + 31, y, 4, 68)
-        c.fillRect(x, y + 30, 66, 4)
-        c.fillRect(x - 13, y + 70, 92, 9)
-      }
-    c.fillStyle = '#564334'
-    c.fillRect(0, 150, 512, 12)
-  })
-}
 function instancer(world) {
   const cube = new T.BoxGeometry(),
     cylinder = new T.CylinderGeometry(1, 1, 1, 10)
-  const steel = new T.MeshLambertMaterial(),
-    walls = new T.MeshLambertMaterial({ map: siding() })
+  const steel = new T.MeshLambertMaterial()
   const groups = new Map()
   const dummy = new T.Object3D()
   function put(geo, mat, p, w, h, d, rot, col) {
@@ -165,10 +150,10 @@ function instancer(world) {
           (m.material.alphaTest ? 470 : 700) ** 2
     }
   }
-  return { put, box, rod, walls, finish }
+  return { put, box, rod, finish }
 }
 export function details(world, route, land, source) {
-  const { put, box, rod, walls, finish } = instancer(world)
+  const { put, box, rod, finish } = instancer(world)
   const { nearest, field } = land
   const { g, mat } = spruce()
   function tree(x, z, h) {
@@ -185,65 +170,15 @@ export function details(world, route, land, source) {
       z = source.trees[i + 1]
     if (x > 1950 && x < 6500 && z > 380 && z < 3100) tree(x, z, 6 + rand() * 13)
   }
-  for (const [x, z, w, d, a, h] of source.buildings) {
+  const houses = village(source, field, (x, z, w, d) => {
     const { near, dist } = nearest(x, z)
-    if (
-      !near ||
-      dist > 165 ||
-      dist < Math.hypot(w, d) * 0.48 + Math.max(1, near.width * 0.69)
+    return (
+      near &&
+      dist <= 165 &&
+      dist >= Math.hypot(w, d) * 0.48 + Math.max(1, near.width * 0.69)
     )
-      continue
-    const p = vec(x, field(x, z), z)
-    const yaw = -a,
-      top = h + 1
-    const local = (u, y, v) => vec(u, y, v).applyAxisAngle(up, yaw).add(p)
-    box(
-      local(0, top / 2 - 3, 0),
-      w,
-      top + 6,
-      d,
-      yaw,
-      [0xaf4a39, 0xd1936d, 0x854536, 0x665c56, 0xe6d6ba][
-        Math.floor(rand() * 5)
-      ],
-      walls,
-    )
-    const rise = Math.min(3.8, d * 0.28),
-      slope = Math.atan2(rise, d / 2)
-    for (const sign of [-1, 1]) {
-      const rot = new T.Quaternion().setFromEuler(
-        new T.Euler(sign * slope, yaw, 0, 'YXZ'),
-      )
-      box(
-        local(0, top + rise / 2 + 0.24, (sign * d) / 4),
-        w + 1,
-        0.62,
-        Math.hypot(d / 2, rise) + 1.2,
-        rot,
-        0xfffcfa,
-      )
-      for (const side of [-1, 1])
-        box(
-          local((side * w) / 2, top / 2, (sign * d) / 2),
-          0.24,
-          top,
-          0.24,
-          yaw,
-          0xf5ebdf,
-        )
-    }
-    for (let k = 0; k < 9; k++)
-      box(
-        local(0, top + (rise * (k + 0.5)) / 9, 0),
-        w,
-        rise / 9,
-        d * (1 - k / 9),
-        yaw,
-        0x763e32,
-      )
-    box(local(w * 0.25, top + rise, 0), 0.9, 2.4, 0.85, yaw, 0x655957)
-    box(local(w * 0.25, top + rise + 1.25, 0), 1.1, 0.18, 1, yaw, 0xefeef3)
-  }
+  })
+  world.add(houses)
   const charcoal = 0x263645,
     metal = 0x788591,
     red = 0xe83e2a
@@ -322,10 +257,15 @@ export function details(world, route, land, source) {
     if (!['tow', 'chair'].includes(s.type)) continue
     const chair = s.type === 'chair',
       offset = chair ? 3 : 1.55
-    const count = Math.ceil(s.length / (chair ? 78 : 45))
+    const count = Math.ceil(s.length / 45)
+    const towers = chair
+      ? [s.start, ...s.towers, s.end]
+      : Array.from(
+          { length: count + 1 },
+          (_, i) => s.start + (s.length * i) / count,
+        )
     let previous
-    for (let i = 0; i <= count; i++) {
-      const d = s.start + (s.length * i) / count
+    for (const d of towers) {
       const { p } = route.at(d),
         r = route.right(clamp(d, s.start + 5, s.end - 5))
       const center = p.clone().addScaledVector(r, offset)
@@ -345,8 +285,39 @@ export function details(world, route, land, source) {
       const pair = [-1, 1].map((sign) =>
         top.clone().addScaledVector(r, sign * offset),
       )
+      if (chair && (d === s.start || d === s.end)) {
+        box(top.clone().addScaledVector(up, 0.95), 9, 1.8, 14, yaw, 0x243e55)
+        box(top.clone().addScaledVector(up, 0.14), 9.2, 0.37, 14.2, yaw, red)
+        box(
+          top.clone().addScaledVector(up, 1.94),
+          9.4,
+          0.33,
+          14.4,
+          yaw,
+          0xf3f7ff,
+        )
+      }
       pair.forEach((end, j) => {
-        box(end, 0.55, 0.5, 2.6, yaw, metal)
+        box(end.clone().addScaledVector(up, -0.45), 0.32, 0.24, 3.8, yaw, metal)
+        rod(
+          top.clone().addScaledVector(up, -2.8),
+          end.clone().addScaledVector(up, -0.42),
+          0.095,
+          metal,
+        )
+        const tangent = vec(r.z, 0, -r.x)
+        for (let k = -1.5; k < 1.6; k += 0.6) {
+          const wheel = end
+            .clone()
+            .addScaledVector(tangent, k)
+            .addScaledVector(up, -0.21)
+          rod(
+            wheel.clone().addScaledVector(r, -0.12),
+            wheel.clone().addScaledVector(r, 0.12),
+            0.21,
+            charcoal,
+          )
+        }
         if (!previous) return
         let prev = previous[j]
         for (let k = 1; k <= 10; k++) {
@@ -552,6 +523,7 @@ export function details(world, route, land, source) {
   return {
     move: (p, d) => {
       move(p)
+      houses.userData.move(p)
       moveSeats(d)
     },
     chairHeight,

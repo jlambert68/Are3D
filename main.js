@@ -6,6 +6,7 @@ import { home } from './tour-route'
 import { makeMap, views, colors, asset } from './scene'
 import {
   createElement,
+  Camera,
   Search,
   Layers,
   Bookmark,
@@ -34,6 +35,7 @@ import {
   ArrowUpRight,
 } from 'lucide'
 const icons = {
+  Camera,
   Search,
   Layers,
   Bookmark,
@@ -103,6 +105,8 @@ const normalize = (s) =>
     .replace(/[\u0300-\u036f\s_:-]/g, '')
 const panel = $('panel'),
   query = $('query')
+let scenic = false,
+  previousArea = 0
 let startTour
 let map,
   section = '',
@@ -169,7 +173,7 @@ function update() {
   map.update(
     (f) => (isList() ? results.includes(f) : eligible(f)),
     chosen,
-    opts,
+    { ...opts, scenic },
     branch,
   )
   document
@@ -314,7 +318,7 @@ function render() {
       html +=
         '<div class="sub"><select aria-label="Area" id="zone"><option value="">All areas</option>' +
         views
-          .slice(0, -1)
+          .slice(0, 5)
           .map(
             ([n]) =>
               '<option ' +
@@ -443,7 +447,7 @@ function render() {
       '</button></div>'
   } else if (section === 'info') {
     html +=
-      '<div class="list about"><p>Drag to pan, scroll or pinch to zoom. Right-drag or Shift-drag to rotate and tilt. Tap a line or marker for details.</p><p>Winter visualization with modeled snow, trees, buildings and lift structures. Heights are exaggerated 1.36×. Routes and place listings may be incomplete or approximate. No live opening status. Check <a href="https://www.skistar.com/en/ski-destinations/are/winter-in-are/weather-and-slopes/" target="_blank" rel="noopener">SkiStar</a> for current conditions.</p><p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> (ODbL). Elevation adapted from <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank">Copernicus DEM GLO-30</a>. Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>'
+      '<div class="list about"><p>Drag to pan, scroll or pinch to zoom. Right-drag or Shift-drag to rotate and tilt. Tap a line or marker for details.</p><p>Use the camera button for scenic views. Press Escape or × to return. Snow, trees, facades, roof shapes and lift structures are modeled. Heights are exaggerated 1.36×. Routes and place listings may be incomplete or approximate. No live opening status. Check <a href="https://www.skistar.com/en/ski-destinations/are/winter-in-are/weather-and-slopes/" target="_blank" rel="noopener">SkiStar</a> for current conditions.</p><p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> (ODbL). Detailed relief adapted from <a href="https://doi.org/10.7910/DVN/3VDC4W" target="_blank">ArcticDEM</a> v4.1 (Porter et al., Polar Geospatial Center). Forest cover adapted from <a href="https://doi.org/10.5281/zenodo.7254221" target="_blank">ESA WorldCover</a> 2021 v200. Both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Surrounding elevation adapted from <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank">Copernicus DEM GLO-30</a>. Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>'
   }
   panel.classList.remove('overviewing')
   panel.innerHTML = html
@@ -535,6 +539,7 @@ const buttons = new Map()
 function paint({ state, features, project, point, occluded, selected }) {
   $('north').firstElementChild.style.transform = 'rotate(' + state[3] + 'rad)'
   $('mode').textContent = state[4] > 1.54 ? '3D' : '2D'
+  if (scenic) return
   const boxes = [],
     used = new Set()
   function place(key, position, html, style, w, h, gap = 10) {
@@ -740,18 +745,32 @@ async function start() {
     const b = e.target.closest('button')
     if (b) open(b.dataset.cat)
   }
-  $('areas').innerHTML = [5, 0, 1, 2, 3, 4]
-    .map(
-      (i) =>
-        '<button data-area="' +
-        i +
-        '" style="background-image:linear-gradient(transparent 25%,#071933d9),url(' +
-        asset('/view' + i + '.jpg') +
-        ')">' +
-        views[i][0] +
-        '</button>',
-    )
-    .join('')
+  function cards() {
+    $('areas').innerHTML = (scenic ? [6, 7, 8, 9, 10, 11] : [5, 0, 1, 2, 3, 4])
+      .map(
+        (i) =>
+          '<button data-area="' +
+          i +
+          '" style="background-image:linear-gradient(transparent 25%,#071933d9),url(' +
+          asset('/view' + i + '.jpg') +
+          ')">' +
+          views[i][0] +
+          '</button>',
+      )
+      .join('')
+  }
+  cards()
+  function switchCamera() {
+    if (!scenic) previousArea = area
+    scenic = !scenic
+    document.body.classList.toggle('scenic', scenic)
+    $('camera').setAttribute('aria-pressed', String(scenic))
+    $('camera').title = scenic ? 'Back to map (Esc)' : 'Scenic views'
+    $('camera').innerHTML = scenic ? svg.X : svg.Camera
+    cards()
+    go(scenic ? 6 : previousArea)
+  }
+  $('camera').onclick = switchCamera
   $('areas').onclick = (e) => {
     if (e.target.dataset.area) go(+e.target.dataset.area)
   }
@@ -783,6 +802,10 @@ async function start() {
       ? document.exitFullscreen()
       : document.documentElement.requestFullscreen()
   document.onkeydown = (e) => {
+    if (scenic) {
+      if (e.key === 'Escape') switchCamera()
+      return
+    }
     if (e.key === 'Escape') {
       query.blur()
       open()

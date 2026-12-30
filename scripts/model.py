@@ -43,6 +43,10 @@ def mask():
 wood, water, clear, road = mask(), mask(), mask(), mask()
 features = {}
 buildings = []
+footprints = []
+pylons = []
+pistes = mask()
+streets = []
 
 
 def add(cat, name, kind, g, ref="", level="", approx=False):
@@ -205,8 +209,15 @@ for e in data:
     g = geometry(e)
     land = t.get("landuse")
     nat = t.get("natural")
-    if nat in ("water", "wood") or land == "forest":
-        canvas = water if nat == "water" else wood
+    if t.get("aerialway") == "pylon" and e["type"] == "node":
+        pylons.append(local(e))
+    piste = (
+        t.get("piste:type") == "downhill"
+        and t.get("area") == "yes"
+        and t.get("piste:grooming") != "backcountry"
+    )
+    if piste or nat in ("water", "wood") or land == "forest":
+        canvas = pistes if piste else water if nat == "water" else wood
         if e["type"] == "relation":
             for role in ["outer", "inner"]:
                 parts = [
@@ -277,6 +288,24 @@ for e in data:
         box = Polygon(g).minimum_rotated_rectangle
         if box.geom_type == "Polygon" and box.area > 16:
             p, q, r = list(box.exterior.coords)[:3]
+            footprints.append(
+                [
+                    [
+                        v
+                        for pt in e["geometry"]
+                        if pt
+                        for v in (
+                            round((pt["lon"] - 13.035) * 50000, 1),
+                            round((63.411 - pt["lat"]) * 111320, 1),
+                        )
+                    ],
+                    t["building"],
+                    t.get("roof:shape", ""),
+                    t.get("building:levels", ""),
+                    t.get("height", ""),
+                    t.get("roof:height", ""),
+                ]
+            )
             buildings.append(
                 [
                     round(box.centroid.x),
@@ -308,6 +337,7 @@ for e in data:
             if t["highway"] in ("trunk", "primary", "secondary")
             else 1 if t["highway"] in ("service", "track") else 2
         )
+        streets.append([w, g])
         ImageDraw.Draw(road).line(pix, 200 if w > 1 else 120, w)
         ImageDraw.Draw(clear).line(pix, 255, w + 3)
     lift = t.get("aerialway")
@@ -318,6 +348,10 @@ for e in data:
             n = "H28 - " + n
         code, n = re.split(" (?:- )?", n, maxsplit=1)
         add("Lifts", n, lift, g, code)
+        if "aerialway:occupancy" in t:
+            features[("Lifts", n.lower(), code, None)]["seats"] = int(
+                t["aerialway:occupancy"]
+            )
         ImageDraw.Draw(clear).line(pix, 255, 4)
     p = t.get("piste:type", "")
     if p and t.get("area") != "yes" and y > -6100:
@@ -377,7 +411,11 @@ for e in data:
                         advanced="Black",
                     ).get(d, "Other"),
                 )
-            ImageDraw.Draw(clear).line(pix, 255, 9)
+            if d != "freeride":
+                width = int(t["width"]) if t.get("width", "").isdigit() else 28
+                ImageDraw.Draw(pistes).line(
+                    pix, 255, max(2, round(width / 4)), joint="curve"
+                )
         else:
             add("Trails", name or p.title() + " " + str(e["id"])[-4:], p, g)
 for e in data:
@@ -416,10 +454,16 @@ print(
     set(grades) - set(f["ref"] for f in features.values()),
 )
 json.dump(
-    dict(features=list(features.values()), buildings=buildings),
+    dict(
+        features=list(features.values()),
+        buildings=buildings,
+        footprints=footprints,
+        pylons=pylons,
+        streets=streets,
+    ),
     open("public/are.json", "w"),
     separators=(",", ":"),
     ensure_ascii=False,
 )
-for k in ("wood", "water", "clear", "road"):
+for k in ("wood", "water", "clear", "road", "pistes"):
     globals()[k].save("/tmp/" + k + ".png")

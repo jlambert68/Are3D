@@ -730,3 +730,18 @@ body {
 .sub small {
   white-space: nowrap;
 }
+body.scenic :is(header, #filters, #labels, #tourLaunch, #panel) {
+  display: none;
+}
+#camera[aria-pressed='true'] {
+  color: white;
+  background: var(--blue);
+}
+@media (max-height: 570px) {
+  aside {
+    gap: 4px;
+  }
+  aside button {
+    height: 34px;
+  }
+}
