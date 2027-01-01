@@ -383,6 +383,7 @@ export async function makeMap(canvas, onFrame, pick) {
       requestAnimationFrame(frame)
       return
     }
+    if (pair?.pending) applyPair()
     if (animation) {
       const { from, dest, start } = animation
       const t = clamp((now - start) / 820, 0, 1)
@@ -441,7 +442,55 @@ export async function makeMap(canvas, onFrame, pick) {
     requestAnimationFrame(frame)
   }
   const pointers = new Map()
-  let moved = 0
+  let moved = 0,
+    pair
+  function tilt(delta) {
+    state[4] = clamp(state[4] + delta, 0.13, 1.569)
+    dirty = true
+  }
+  function resetPair() {
+    pair = null
+    if (pointers.size !== 2) return
+    const [a, b] = pointers.values()
+    pair = { a, b, mode: null, pending: false }
+    animation = null
+  }
+  // Pointer events arrive one finger at a time. Compare both positions once
+  // per frame, so parallel motion does not briefly look like a pinch or twist.
+  function applyPair() {
+    pair.pending = false
+    const [a, b] = pointers.values()
+    const { a: prevA, b: prevB } = pair
+    const dyA = a.clientY - prevA.clientY,
+      dyB = b.clientY - prevB.clientY
+    const dy = (dyA + dyB) / 2
+    const x = b.clientX - a.clientX,
+      y = b.clientY - a.clientY
+    const startX = prevB.clientX - prevA.clientX,
+      startY = prevB.clientY - prevA.clientY
+    if (!pair.mode) {
+      const dx = (a.clientX - prevA.clientX + b.clientX - prevB.clientX) / 2
+      const spread = Math.hypot(x - startX, y - startY)
+      // Lock the gesture until a finger lifts. Ignore small placement jitter.
+      if (
+        dyA * dyB > 0 &&
+        Math.abs(dy) > Math.max(5, Math.abs(dx), spread * 0.75)
+      )
+        pair.mode = 'tilt'
+      else if (spread > 8) pair.mode = 'transform'
+      else return
+    }
+    if (pair.mode === 'tilt') {
+      tilt((dy * 3.8) / clamp(innerHeight, 500, 950))
+    } else {
+      zoom(
+        Math.max(1, Math.hypot(startX, startY)) / Math.max(1, Math.hypot(x, y)),
+      )
+      state[3] += Math.atan2(startX * y - startY * x, startX * x + startY * y)
+    }
+    pair.a = a
+    pair.b = b
+  }
   function zoom(factor) {
     animation = null
     state[2] = clamp(state[2] * factor, 34, Math.max(state[2], 15500))
@@ -452,11 +501,18 @@ export async function makeMap(canvas, onFrame, pick) {
     zoom(Math.exp(clamp(e.deltaY * 0.0015, -0.4, 0.4)))
   }
   canvas.oncontextmenu = (e) => e.preventDefault()
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId)
+  const labels = document.getElementById('labels')
+  function pointerDown(e) {
+    if (e.currentTarget === labels && e.pointerType !== 'touch') return
     pointers.set(e.pointerId, e)
     moved = pointers.size > 1 ? 10 : 0
+    // Keep a single tap on a label native. Once a second finger lands,
+    // route both touches to the terrain, including touches over map pins.
+    if (pointers.size > 1 || e.currentTarget === canvas)
+      for (const id of pointers.keys()) canvas.setPointerCapture(id)
+    resetPair()
   }
+  canvas.onpointerdown = labels.onpointerdown = pointerDown
   canvas.onpointermove = (e) => {
     const last = pointers.get(e.pointerId)
     if (!last) return
@@ -465,17 +521,13 @@ export async function makeMap(canvas, onFrame, pick) {
       dy = e.clientY - last.clientY
     moved += Math.abs(dx) + Math.abs(dy)
     pointers.set(e.pointerId, e)
-    if (pointers.size === 2) {
-      const other = [...pointers.values()].find((p) => p !== e)
-      const dist = (p) =>
-        Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY)
-      zoom(dist(last) / Math.max(1, dist(e)))
-      state[3] +=
-        Math.atan2(e.clientY - other.clientY, e.clientX - other.clientX) -
-        Math.atan2(last.clientY - other.clientY, last.clientX - other.clientX)
+    if (pointers.size > 2) return
+    if (pair) {
+      pair.pending = true
+      return
     } else if (e.buttons === 2 || e.shiftKey) {
       state[3] -= dx * 0.006
-      state[4] = clamp(state[4] + dy * 0.005, 0.13, 1.569)
+      tilt(dy * 0.005)
     } else {
       const a = state[3],
         s = (state[2] * 0.7) / innerHeight,
@@ -493,9 +545,17 @@ export async function makeMap(canvas, onFrame, pick) {
     }
     dirty = true
   }
-  canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
-  canvas.onpointerup = (e) => {
+  function removePointer(e) {
+    if (!pointers.has(e.pointerId)) return false
+    if (pair?.pending) applyPair()
     pointers.delete(e.pointerId)
+    resetPair()
+    return true
+  }
+  canvas.onpointercancel = canvas.onlostpointercapture = removePointer
+  labels.onpointercancel = labels.onpointerup = removePointer
+  canvas.onpointerup = (e) => {
+    if (!removePointer(e)) return
     if (!routes.visible || moved > 5 || e.button !== 0) return
     ray.setFromCamera(
       new T.Vector2(

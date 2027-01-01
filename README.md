@@ -2,7 +2,7 @@
 
 Open **Are3D.html** directly in a modern WebGL 2 browser. It contains all map assets. No API credentials or network connection are required to explore it.
 
-Drag to pan, right-drag or Shift-drag to rotate and tilt, and scroll to zoom. On touchscreens, drag, pinch or twist. The compass resets north. The target resets the current view. Use the cards along the bottom to move between areas. Tap a line, marker or search result to inspect and save it. Saved places are local to the browser.
+Drag to pan, right-drag or Shift-drag to rotate and tilt, and scroll to zoom. On touchscreens, drag with one finger to pan, pinch to zoom or twist to rotate. Slide two fingers up together to tilt toward the horizon, or down for a top-down view. The compass resets north. The target resets the current view. Use the cards along the bottom to move between areas. Tap a line, marker or search result to inspect and save it. Saved places are local to the browser.
 
 Use the **camera** button for six unobstructed views, including Åreskutan, Åre torg, VM 8:an and Gondolen. The bottom cards switch viewpoints. Pan, zoom and rotate as usual. Press **Escape** or **×** to return to the map.
 
@@ -16,7 +16,7 @@ The remaining 12 lines, including Susabäcken, are tagged as freeride or backcou
 
 ## Development
 
-Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
+Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Run `node test-touch.mjs` to check touch gestures in mobile Chrome emulation. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
 
 ## GitHub Pages
 
