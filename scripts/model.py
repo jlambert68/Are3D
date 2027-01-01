@@ -1,4 +1,5 @@
 import json, re, math, collections, xml.etree.ElementTree as ET
+from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import map_coordinates, gaussian_filter
@@ -381,8 +382,13 @@ for e in data:
                 ref = str(suggest[e["id"]])
             if ref.isdigit():
                 name = refs.get(int(ref), name)
-            if d == "freeride" or name == "Skutan till Huså":
-                add("Trails", name or "Freeride " + str(e["id"])[-4:], "freeride", g)
+            off_piste = d == "freeride" or t.get("piste:grooming") == "backcountry"
+            if off_piste:
+                fallback = "Freeride " if d == "freeride" else "Ski link "
+                add("OffPiste", name or fallback + str(e["id"])[-4:], "freeride", g)
+            elif name == "Skutan till Huså":
+                # This section is tagged classic, and continues outside the map.
+                add("Trails", name, "piste", g)
             elif name or ref:
                 add(
                     "Slopes",
@@ -411,7 +417,7 @@ for e in data:
                         advanced="Black",
                     ).get(d, "Other"),
                 )
-            if d != "freeride":
+            if not off_piste:
                 width = int(t["width"]) if t.get("width", "").isdigit() else 28
                 ImageDraw.Draw(pistes).line(
                     pix, 255, max(2, round(width / 4)), joint="curve"
@@ -448,6 +454,24 @@ add(
     "",
     True,
 )
+# The OSM polygons around the ravines delimit areas, not downhill lines.
+# Supplement with approximate local points from the cited Freeride maps.
+# Never connect these to adjacent routes or cut a piste through the forest.
+for route in json.loads(
+    Path(__file__).with_name("ravines.json").read_text(encoding="utf-8")
+):
+    name = route["name"]
+    key = ("OffPiste", name.lower(), "", None)
+    if key not in features:
+        add("OffPiste", name, "freeride", route["line"], approx=True)
+        features[key]["guide"] = {"slug": route["source"], "drop": route["drop"]}
+    if "labelAt" in route:
+        features[key]["labelAt"] = route["labelAt"]
+    features[key]["group"] = "Ravinerna"
+for f in features.values():
+    if f["cat"] == "OffPiste" and f["name"] == "Susabäcken":
+        f["group"] = "Ravinerna"
+
 print(
     len(buildings),
     collections.Counter(f["cat"] for f in features.values()),

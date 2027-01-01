@@ -6,9 +6,17 @@ Drag to pan, right-drag or Shift-drag to rotate and tilt, and scroll to zoom. On
 
 Use the **camera** button for six unobstructed views, including Åreskutan, Åre torg, VM 8:an and Gondolen. The bottom cards switch viewpoints. Pan, zoom and rotate as usual. Press **Escape** or **×** to return to the map.
 
+## Off-piste routes
+
+Turn on **Layers → Off-piste routes** to show dashed magenta lines alongside the pistes. Select the layer name under **Layers** or **More** to frame the routes and filter by area. Search also accepts `offpist`, `off-piste` and `freeride`. Select a route to inspect its estimated slope or elevation profile and save it.
+
+Choose **Ravinerna** from the area filter or search for that name to see [Östra ravinen](https://www.freeride.se/skidorter/are/offpist/ostra-ravinen.7159/), [Västra ravinen](https://www.freeride.se/skidorter/are/offpist/vastra-ravinen.7095/), [Mårtens brant](https://www.freeride.se/skidorter/are/offpist/martens-brant.7160/), [Tottskogen](https://www.freeride.se/skidorter/are/offpist/tottskogen.7161/) and Susabäcken. The four new lines in `scripts/ravines.json` are approximate sketches from the linked Freeride maps, rounded to about 10 m in local coordinates. They are separate from the OSM data. The lower part of Västra ravinen overlaps the existing Susabäcken line. Each detail card links to the original guide and shows its reported drop separately from the elevation model. For Östra ravinen the guide gives 211 m and the model estimates 298 m.
+
+The remaining 12 lines, including Susabäcken, are tagged as freeride or backcountry in OpenStreetMap. Unnamed lines have generated labels. Area boundaries alone are excluded. Ski touring and the section of Skutan till Huså tagged as classic remain in **Trails & links**. The map has no live snow or avalanche information. Route colors indicate local steepness only. Do not use these lines for navigation.
+
 ## Development
 
-Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled.
+Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
 
 ## GitHub Pages
 

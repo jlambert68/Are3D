@@ -13,7 +13,7 @@ try {
     if (e.type() === 'error') errors.push(e.text().slice(0, 800))
   })
   p.on('pageerror', (e) => errors.push(String(e)))
-  const online = process.argv[2] !== 'offline'
+  const online = !process.argv.includes('offline')
   const pageUrl = new URL(server.resolvedUrls.local[0])
   const fetched = new Set()
   p.on('response', (r) => {
@@ -23,7 +23,7 @@ try {
       errors.push(`${r.status()} ${url.href}`)
     fetched.add(url.pathname)
   })
-  if (process.argv[2] === 'offline') {
+  if (!online) {
     await p.context().setOffline(true)
     await p.goto(new URL('./Are3D.html', import.meta.url).href)
   } else await p.goto(server.resolvedUrls.local[0])
@@ -43,7 +43,85 @@ try {
   }
   await p.screenshot({ path: '/tmp/map.jpg', quality: 94 })
   const scenic = process.argv[2] === 'scenic'
-  if (process.argv[2] === 'views' || scenic) {
+  if (process.argv.includes('offpiste')) {
+    await p.click('#layers')
+    const layer = p.getByRole('switch', { name: 'Off-piste routes' })
+    assert.equal(await layer.getAttribute('aria-checked'), 'false')
+    await layer.click()
+    assert.equal(await layer.getAttribute('aria-checked'), 'true')
+    assert.equal(
+      await p.locator('[data-switch="Trails"]').getAttribute('aria-checked'),
+      'false',
+    )
+    await p.click('[data-cat="OffPiste"]')
+    const entries = p.locator('[data-index]')
+    assert.equal(await entries.count(), 16)
+    await p.waitForSelector('#labels .OffPiste')
+    await p.waitForTimeout(1400)
+    await p.screenshot({ path: '/tmp/off-routes.jpg', quality: 94 })
+    await p.selectOption('#zone', { label: 'Ravinerna' })
+    assert.equal(await entries.count(), 5)
+    for (const name of [
+      'Östra ravinen',
+      'Västra ravinen',
+      'Mårtens brant',
+      'Tottskogen',
+      'Susabäcken',
+    ])
+      assert.equal(await entries.filter({ hasText: name }).count(), 1)
+    await p.waitForTimeout(1400)
+    await p.screenshot({ path: '/tmp/are-ravinerna.jpg', quality: 94 })
+    await p.selectOption('#zone', { label: 'Tegefjäll' })
+    assert.equal(await entries.count(), 1)
+    await entries.first().click()
+    await p.waitForSelector('#profile-marker')
+    assert.match(await p.locator('#panel').innerText(), /avalanche/)
+    await p.waitForTimeout(1400)
+    await p.screenshot({ path: '/tmp/off-detail.jpg', quality: 94 })
+    await p.click('[data-action="save"]')
+    await p.click('#saved')
+    assert.match(await p.locator('#panel').innerText(), /Freeride 8011/)
+    await p.fill('#query', 'ravinerna')
+    assert.equal(await entries.count(), 5)
+    await p.fill('#query', 'ostra ravinen')
+    await entries.first().click()
+    await p.waitForSelector('#profile-marker')
+    assert.match(await p.locator('.route-source').innerText(), /211 m/)
+    assert.match(
+      await p.locator('.route-source a').first().getAttribute('href'),
+      /ostra-ravinen.7159/,
+    )
+    await p.waitForTimeout(1400)
+    await p.screenshot({ path: '/tmp/are-ostra.jpg', quality: 94 })
+    await p.fill('#query', 'Blåstensvalvet')
+    assert.equal(await entries.count(), 2)
+    for (const q of ['offpist', 'off-piste', 'freeride']) {
+      await p.fill('#query', q)
+      assert.equal(await entries.count(), 16)
+    }
+    await p.click('#layers')
+    await layer.click()
+    assert.equal(await layer.getAttribute('aria-checked'), 'false')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#labels .OffPiste', { state: 'detached' })
+    await p.setViewportSize({ width: 390, height: 810 })
+    await p.click('[data-cat="More"]')
+    await p.click('[data-cat="OffPiste"]')
+    await p.waitForTimeout(1500)
+    await p.screenshot({ path: '/tmp/off-mobile.jpg' })
+    await p.selectOption('#zone', { label: 'Ravinerna' })
+    await p.waitForTimeout(1500)
+    await p.screenshot({ path: '/tmp/off-high.jpg' })
+    await entries.filter({ hasText: 'Västra ravinen' }).click()
+    await p.waitForSelector('#profile-marker')
+    await p.waitForTimeout(1400)
+    assert.match(await p.locator('.route-source').innerText(), /486 m/)
+    await p.screenshot({ path: '/tmp/off-mobile-detail.jpg' })
+    assert.deepEqual(errors, [])
+    console.log(
+      'Off-piste layer, filters, profiles, bookmarks and mobile passed.',
+    )
+  } else if (process.argv[2] === 'views' || scenic) {
     if (scenic) await p.click('#camera')
     await p.addStyleTag({ content: 'body > :not(canvas){visibility:hidden}' })
     if (!scenic) await p.setViewportSize({ width: 720, height: 465 })

@@ -15,6 +15,13 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 
 import { colors, profiles } from './gradient'
 export { colors }
+const routeStyles = {
+  active: { width: 6, color: '#ffac12', order: 10 },
+  lift: { width: 2.3, color: '#182438', order: 3 },
+  trail: { width: 2, color: '#924eb6', order: 2 },
+  offPiste: { width: 4.5, color: '#bb1469', order: 5 },
+}
+const routeTypes = { Lifts: 'lift', Trails: 'trail', OffPiste: 'offPiste' }
 const clamp = (x, l, h) => Math.max(l, Math.min(h, x))
 const v = (...p) => new T.Vector3(...p)
 export const views = [
@@ -113,7 +120,7 @@ export async function makeMap(canvas, onFrame, pick) {
   const routes = new T.Group()
   scene.add(routes)
   for (const [index, f] of features.entries()) {
-    if (f.cat === 'Slopes')
+    if (f.cat === 'Slopes' || f.cat === 'OffPiste')
       f.profiles = profiles(f.paths, (x, z) => height(x, z) / relief, relief)
     f.index = index
     f.lines = []
@@ -180,8 +187,10 @@ export async function makeMap(canvas, onFrame, pick) {
       tourLine.ids.push(home.index)
     }
   }
+  let offPisteList = false
   function update(filter, chosen, opts, branch = 0) {
     routes.visible = !opts.scenic
+    offPisteList = opts.offPisteList
     selected = chosen
     forest.visible = opts.trees
     houses.visible = opts.buildings
@@ -212,78 +221,57 @@ export async function makeMap(canvas, onFrame, pick) {
         })
         continue
       }
-      const key =
-        f === chosen
-          ? 'active'
-          : f.cat === 'Lifts'
-            ? 'lift'
-            : f.cat === 'Trails'
-              ? 'trail'
-              : f.level
+      const key = f === chosen ? 'active' : (routeTypes[f.cat] ?? f.level)
       const batch = (batches[key] ??= { positions: [], ids: [] })
       batch.positions.push(...f.lines)
       for (let i = 0; i < f.lines.length; i += 6) batch.ids.push(f.index)
     }
     if (chosen === home) batches.active = tourLine
     for (const [key, batch] of Object.entries(batches)) {
-      const active = key === 'active',
-        lift = key === 'lift',
-        trail = key === 'trail'
+      const active = key === 'active'
+      const offPiste =
+        key === 'offPiste' || (!!batch.colors && chosen?.cat === 'OffPiste')
+      const dashed = key === 'trail' || offPiste
+      const style = routeStyles[key]
       const geometry = new LineSegmentsGeometry().setPositions(batch.positions)
       if (batch.colors) geometry.setColors(batch.colors)
-      const width = batch.colors
-        ? active
-          ? 8
-          : 4
-        : active
-          ? 6
-          : lift
-            ? 2.3
-            : trail
-              ? 2
-              : 3.3
+      const width = batch.colors ? (active ? 8 : 4) : (style?.width ?? 3.3)
       const material = new LineMaterial({
         vertexColors: !!batch.colors,
-        color: batch.colors
-          ? '#ffffff'
-          : active
-            ? '#ffac12'
-            : lift
-              ? '#182438'
-              : trail
-                ? '#924eb6'
-                : colors[key],
+        color: batch.colors ? '#ffffff' : (style?.color ?? colors[key]),
         linewidth: width,
-        dashed: trail,
+        dashed,
         dashSize: 22,
         gapSize: 13,
-        transparent: !!chosen,
+        transparent: !!chosen || offPiste,
         depthTest: !(batch.colors && active),
         opacity: chosen && !active ? (batch.colors ? 0.8 : 0.32) : 1,
         depthWrite: false,
         alphaToCoverage: false,
       })
-      if (batch.colors && active) {
+      if ((batch.colors && active) || offPiste) {
         const edge = new LineSegments2(
           geometry.clone(),
           new LineMaterial({
             color: '#ffffff',
             transparent: true,
-            opacity: 0.93,
-            depthTest: false,
+            opacity: chosen && !active ? 0.32 : 0.93,
+            depthTest: !active,
+            dashed: offPiste,
             depthWrite: false,
             linewidth: width + 3,
           }),
         )
-        edge.renderOrder = 9
+        edge.renderOrder = active ? 9 : 4
+        if (offPiste) edge.computeLineDistances()
         edge.raycast = () => {}
-        edge.userData = { width: width + 3 }
+        edge.userData = { width: width + 3, offPiste }
         routes.add(edge)
       }
       const line = new LineSegments2(geometry, material)
-      if (trail) line.computeLineDistances()
-      line.userData = { ids: batch.ids, width }
-      line.renderOrder = active ? 10 : lift ? 3 : 2
+      if (dashed) line.computeLineDistances()
+      line.userData = { ids: batch.ids, width, offPiste }
+      line.renderOrder = style?.order ?? 2
       routes.add(line)
     }
     dirty = true
@@ -306,39 +294,47 @@ export async function makeMap(canvas, onFrame, pick) {
     const left = mobile ? 18 : 390,
       right = mobile ? 55 : 94,
       top = mobile ? 120 : 155,
-      bottom = mobile ? innerHeight * 0.47 + 15 : 58
+      bottom = mobile ? innerHeight * 0.47 + 15 : offPisteList ? 130 : 58
     return { left, right, top, bottom }
   }
-  function focus(f, branch = 0) {
-    if (f.profiles?.length) {
-      const samples = f.profiles[branch].samples
-      const center = new T.Box3()
-        .setFromPoints(samples.map((s) => s.point))
-        .getCenter(v())
-      center.y = height(center.x, center.z)
-      const { left, right, top, bottom } = profileSpace()
-      const pitch = 1.07
-      const scale = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
-      let distance = 420
-      for (const { point } of samples) {
-        const p = point
-          .clone()
-          .sub(center)
-          .applyAxisAngle(v(1, 0, 0), pitch)
-        distance = Math.max(
-          distance,
-          p.z +
-            scale *
-              2.15 *
-              Math.max(
-                Math.abs(p.x) / Math.max(120, innerWidth - left - right),
-                Math.abs(p.y) / Math.max(105, innerHeight - top - bottom),
-              ),
-        )
-      }
-      fly([center.x, center.z, distance, 0, pitch])
-      return
+  function fitSamples(samples, pitch) {
+    const center = new T.Box3()
+      .setFromPoints(samples.map((s) => s.point))
+      .getCenter(v())
+    center.y = height(center.x, center.z)
+    const { left, right, top, bottom } = profileSpace()
+    const scale = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    let distance = 420
+    for (const { point } of samples) {
+      const p = point
+        .clone()
+        .sub(center)
+        .applyAxisAngle(v(1, 0, 0), pitch)
+      distance = Math.max(
+        distance,
+        p.z +
+          scale *
+            2.15 *
+            Math.max(
+              Math.abs(p.x) / Math.max(120, innerWidth - left - right),
+              Math.abs(p.y) / Math.max(105, innerHeight - top - bottom),
+            ),
+      )
     }
+    fly([center.x, center.z, distance, 0, pitch])
+  }
+  function fitRoutes(features) {
+    fitSamples(
+      features.flatMap((f) => f.profiles.flatMap((p) => p.samples)),
+      1.44,
+    )
+  }
+  function focus(f, branch = 0) {
+    if (f.profiles?.length)
+      return fitSamples(
+        f.profiles[branch].samples,
+        f.cat === 'OffPiste' ? 1.32 : 1.07,
+      )
     const { x, z } = f.anchor
     fly([
       clamp(x, -9600, 9600),
@@ -397,7 +393,7 @@ export async function makeMap(canvas, onFrame, pick) {
     if (dirty) {
       const [x, z, d, a, b] = state
       const y = height(x, z)
-      if (selected?.profiles?.length) {
+      if (selected?.profiles?.length || offPisteList) {
         const { left, right, top, bottom } = profileSpace()
         camera.setViewOffset(
           innerWidth,
@@ -428,9 +424,16 @@ export async function makeMap(canvas, onFrame, pick) {
         tile.visible =
           tile.boundingSphere.center.distanceTo(camera.position) <
           Math.min(4100, d + 1450)
-      for (const line of routes.children)
+      for (const line of routes.children) {
+        // Keep the gaps visible at both overview and close-up scale.
+        if (line.userData.offPiste) {
+          const unit = (d * 0.71) / innerHeight
+          line.material.dashSize = unit * 13
+          line.material.gapSize = unit * 6
+        }
         line.material.linewidth =
           line.userData.width * clamp(5800 / d, 0.65, 1.32)
+      }
       renderer.render(scene, camera)
       onFrame({ state, features, project, point, occluded, selected })
       dirty = false
@@ -441,7 +444,7 @@ export async function makeMap(canvas, onFrame, pick) {
   let moved = 0
   function zoom(factor) {
     animation = null
-    state[2] = clamp(state[2] * factor, 34, 15500)
+    state[2] = clamp(state[2] * factor, 34, Math.max(state[2], 15500))
     dirty = true
   }
   canvas.onwheel = (e) => {
@@ -527,6 +530,7 @@ export async function makeMap(canvas, onFrame, pick) {
     },
     update,
     focus,
+    fitRoutes,
     preset,
     zoom,
     north: () => fly([...state.slice(0, 3), 0, state[4]]),

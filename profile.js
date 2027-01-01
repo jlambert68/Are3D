@@ -37,7 +37,7 @@ export function profileHTML(f) {
   <div class="profile-row"><button id="gradeMode">Lutning</button><button id="heightMode">Höjd</button><output id="reading"></output></div>
   <div id="plot" role="slider" tabindex="0" aria-label="Punkt längs backen" aria-valuemin="0"><svg viewBox="0 0 300 130"></svg></div>
   <div class="legendScale" style="background:linear-gradient(to right,${stops.join(',')})"><span>0°</span>${legend}<span>32°+</span></div>
-  <small class="profile-note">Uppskattad lutning längs pisten över ca 60 m. Färgerna visar lokal lutning, inte pistens klassning.</small>
+  <small class="profile-note">${f.cat === 'OffPiste' ? 'Färgerna visar uppskattad lutning längs rutten över ca 60 m. De anger inte lavinfara.' : 'Uppskattad lutning längs pisten över ca 60 m. Färgerna visar lokal lutning, inte pistens klassning.'}</small>
  </section>`
 }
 

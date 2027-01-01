@@ -27,6 +27,7 @@ import {
   ShoppingBag,
   Signpost,
   Route,
+  Spline,
   X,
   Check,
   Building2,
@@ -52,6 +53,7 @@ const icons = {
   Lodging: Hotel,
   Shops: ShoppingBag,
   Services: Signpost,
+  OffPiste: Spline,
   Trails: Route,
   trees: TreePine,
   buildings: Building2,
@@ -80,6 +82,7 @@ const cats = [
   'Slopes',
   'Lifts',
   'Dining',
+  'OffPiste',
   'Trails',
   'Lodging',
   'Shops',
@@ -88,6 +91,7 @@ const cats = [
 ]
 const names = {
   Dining: 'Restaurants',
+  OffPiste: 'Off-piste routes',
   Trails: 'Trails & links',
   Lodging: 'Accommodation',
   trees: 'Trees',
@@ -116,12 +120,26 @@ let map,
   subtype = '',
   results = []
 let saved = new Set(JSON.parse(localStorage.getItem('saved') || '[]'))
-const id = (f) => [f.cat, f.ref, f.name, f.paths[0][0]].join('|')
+// Preserve bookmarks created when freeride routes were listed under Trails.
+const id = (f) =>
+  [f.cat === 'OffPiste' ? 'Trails' : f.cat, f.ref, f.name, f.paths[0][0]].join(
+    '|',
+  )
+const offPisteNote =
+  '<div class="off-note">Mapped routes only. No live snow or avalanche conditions. Do not use for navigation.</div>'
+function routeSource(f) {
+  if (!f.guide) return ''
+  const url =
+    'https://www.freeride.se/skidorter/are/offpist/' +
+    encodeURIComponent(f.guide.slug) +
+    '/'
+  return `<div class="route-source" lang="sv">Ungefärlig åklinje · <a href="${url}" target="_blank" rel="noopener">Freeride</a> anger ${Number(f.guide.drop)} m fallhöjd. Profilen beräknas från terrängmodellen. <a href="https://www.lavinprognoser.se/oversikt-alla-omraden/sodra_jamtlandsfjallen/" target="_blank" rel="noopener">Lavinprognos ↗</a></div>`
+}
 const category = (f) => name(f.cat)
 const eligible = (f) =>
   enabled.has(f.cat) && (f.cat !== 'Slopes' || levels.has(f.level))
 const toggle = (set, key) => (set.has(key) ? set.delete(key) : set.add(key))
-const matches = (f) => !zone || f.zone === zone
+const matches = (f) => !zone || f.zone === zone || f.group === zone
 const isList = () =>
   cats.includes(section) || ['search', 'saved'].includes(section)
 const grade = (f) =>
@@ -134,12 +152,20 @@ const kind = (f) =>
     chair_lift: 'Chairlift',
     magic_carpet: 'Conveyor belt',
     nordic: 'Cross-country',
+    freeride: 'Off-piste',
     skitour: 'Ski touring',
     downhill: 'Ski link',
     't-bar': 'T-bar',
   })[f.kind] || f.kind.replaceAll('_', ' ')
 const desc = (f) =>
-  [f.level && f.level !== 'Other' ? f.level : kind(f), f.zone].join(' · ')
+  [
+    f.level && f.level !== 'Other' ? f.level : kind(f),
+    f.group || f.zone,
+    f.cat === 'OffPiste' &&
+      (f.approx ? '≈ ' : '') + (f.length / 1000).toFixed(2) + ' km',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 const label = (f) => escape((f.ref ? f.ref + ' · ' : '') + f.name)
 let branch = 0,
   profile,
@@ -173,7 +199,7 @@ function update() {
   map.update(
     (f) => (isList() ? results.includes(f) : eligible(f)),
     chosen,
-    { ...opts, scenic },
+    { ...opts, scenic, offPisteList: section === 'OffPiste' },
     branch,
   )
   document
@@ -227,6 +253,7 @@ function render() {
   profile = null
   screenPath = []
   profileSample = null
+  panel.classList.toggle('off-list', section === 'OffPiste')
   panel.hidden = !section
   panel.classList.toggle('right', ['layers', 'saved', 'info'].includes(section))
   if (!section) {
@@ -237,7 +264,8 @@ function render() {
     {
       layers: 'Map layers',
       search: 'Explore Åre',
-      detail: chosen?.profiles ? 'Nedfart' : chosen ? category(chosen) : '',
+      detail:
+        chosen?.cat === 'Slopes' ? 'Nedfart' : chosen ? category(chosen) : '',
       saved: 'Saved places',
       info: 'About this map',
       More: 'More places',
@@ -252,7 +280,7 @@ function render() {
     '<div class="row"><button data-cat="' +
     k +
     '">' +
-    svg[k] +
+    (k === 'OffPiste' ? '<i class="off-swatch"></i>' : svg[k]) +
     name(k) +
     ' <small>' +
     map.features.filter((f) => f.cat === k).length +
@@ -299,6 +327,7 @@ function render() {
               f.cat,
               category(f),
               f.zone,
+              f.group,
               f.level,
             ].join(' '),
           ).includes(q)
@@ -317,10 +346,17 @@ function render() {
     if (section !== 'saved') {
       html +=
         '<div class="sub"><select aria-label="Area" id="zone"><option value="">All areas</option>' +
-        views
-          .slice(0, 5)
+        [
+          ...new Set(
+            map.features
+              .filter((f) => section === 'search' || f.cat === section)
+              .map((f) => f.group)
+              .filter(Boolean),
+          ),
+          ...views.slice(0, 5).map(([name]) => name),
+        ]
           .map(
-            ([n]) =>
+            (n) =>
               '<option ' +
               (zone === n ? 'selected' : '') +
               '>' +
@@ -350,6 +386,7 @@ function render() {
       )
       html += '<small>' + results.length + ' results</small></div>'
     }
+    if (section === 'OffPiste') html += offPisteNote
     html +=
       '<div class="list">' +
       results
@@ -413,7 +450,7 @@ function render() {
       '</h2><p>' +
       grade(f) +
       escape(
-        f.profiles
+        f.cat === 'Slopes'
           ? ({
               Green: 'Grön',
               Blue: 'Blå',
@@ -426,6 +463,7 @@ function render() {
           : desc(f),
       ) +
       '</p>' +
+      (f.cat === 'OffPiste' ? offPisteNote + routeSource(f) : '') +
       (f.profiles
         ? profileHTML(f)
         : '<div class="metrics"><div><small>Elevation</small>~' +
@@ -439,7 +477,7 @@ function render() {
           '</div>') +
       (f.home
         ? '<p>Hus 4 • ungefärlig position vid 4B. Den markerade turen är en simulering, inte en vägbeskrivning.</p>'
-        : f.approx
+        : f.approx && !f.guide
           ? '<p>Approximate location or route assignment.</p>'
           : '') +
       '<button class="primary" data-action="save">' +
@@ -456,7 +494,11 @@ function render() {
     save.className = 'bookmarkProfile'
     const isSaved = saved.has(id(chosen))
     save.setAttribute('aria-pressed', String(isSaved))
-    save.title = isSaved ? 'Ta bort från sparade' : 'Spara backen'
+    save.title = isSaved
+      ? 'Ta bort från sparade'
+      : chosen.cat === 'OffPiste'
+        ? 'Spara rutten'
+        : 'Spara backen'
     save.setAttribute('aria-label', save.title)
     save.innerHTML = svg.Bookmark
     panel
@@ -507,6 +549,7 @@ function render() {
       render()
     }
   update()
+  if (section === 'OffPiste' && results.length) map.fitRoutes(results)
 }
 panel.onclick = (e) => {
   const b = e.target.closest('button')
@@ -648,9 +691,9 @@ function paint({ state, features, project, point, occluded, selected }) {
         ['Tegefjäll', -3010, 1630],
       ])
         place(n, point([x, z], 65), n, 'town', 96, 38)
+    const priority = ['Slopes', 'Lifts', 'OffPiste']
     for (const f of candidates.sort(
-      (a, b) =>
-        ['Slopes', 'Lifts'].indexOf(b.cat) - ['Slopes', 'Lifts'].indexOf(a.cat),
+      (a, b) => priority.indexOf(b.cat) - priority.indexOf(a.cat),
     )) {
       if (f.cat === 'Peaks') continue
       const p = f.anchor.clone()
@@ -686,6 +729,24 @@ function paint({ state, features, project, point, occluded, selected }) {
           f.name.length * 7 + 40,
           26,
           compact ? 14 : 22,
+        )
+      } else if (f.cat === 'OffPiste') {
+        // Avoid covering short routes with placeholder names at resort scale.
+        if (d > 4500 && /^(Freeride|Ski link) [0-9]+$/.test(f.name)) continue
+        // Keep ravine labels on their separate branches above the confluence.
+        if (f.labelAt != null) {
+          const samples = f.profiles[0].samples
+          p.copy(samples[Math.round((samples.length - 1) * f.labelAt)].point)
+        }
+        p.y += d * 0.012
+        place(
+          f,
+          p,
+          '<span>' + svg.OffPiste + escape(f.name) + '</span>',
+          'pin OffPiste',
+          compact ? f.name.length * 6 + 25 : f.name.length * 7 + 40,
+          compact ? 23 : 28,
+          compact ? 6 : 12,
         )
       } else if (f.cat === 'Slopes') {
         if (f.ref && (d < 6800 || isList()))
