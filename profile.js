@@ -6,15 +6,18 @@ const distance = (n) =>
   n >= 1000
     ? (n / 1000).toFixed(2).replace('.', ',') + ' km'
     : Math.round(n) + ' m'
-export function profileHTML(f) {
+export function profileHTML(f, lang = 'sv') {
+  const en = lang === 'en'
   if (!f.profiles.length)
-    return '<p>Den här pisten saknar en kartlagd sträckning. Ingen lutningsprofil finns.</p>'
+    return en
+      ? '<p>No mapped line is available for this piste.</p>'
+      : '<p>Den här pisten saknar en kartlagd sträckning. Ingen lutningsprofil finns.</p>'
   const options = f.profiles
     .map(
       (part, i) =>
         '<option value="' +
         i +
-        '">Del ' +
+        (en ? '">Part ' : '">Del ') +
         (i + 1) +
         ' · ' +
         distance(part.length) +
@@ -31,13 +34,13 @@ export function profileHTML(f) {
     keys[i] + ' ' + ((t - 2) / 32) * 100 + '%',
     keys[i + 1] + ' ' + ((t + 2) / 32) * 100 + '%',
   ])
-  return `<section class="profile" lang="sv">
-  <div class="profile-head"><strong>Lutningsprofil</strong>${f.profiles.length > 1 ? '<select id="branch" aria-label="Delsträcka">' + options + '</select>' : ''}</div>
-  <div class="profile-stats"><div><small>Fallhöjd</small><b id="drop"></b></div><div><small>Snitt</small><b id="average"></b></div><button id="steep" title="Visa brantaste punkten"><small>Brantast ↗</small><b></b></button></div>
-  <div class="profile-row"><button id="gradeMode">Lutning</button><button id="heightMode">Höjd</button><output id="reading"></output></div>
-  <div id="plot" role="slider" tabindex="0" aria-label="Punkt längs backen" aria-valuemin="0"><svg viewBox="0 0 300 130"></svg></div>
+  return `<section class="profile" lang="${lang}">
+  <div class="profile-head"><strong>${en ? 'Slope profile' : 'Lutningsprofil'}</strong>${f.profiles.length > 1 ? `<select id="branch" aria-label="${en ? 'Section' : 'Delsträcka'}">${options}</select>` : ''}</div>
+  <div class="profile-stats"><div><small>${en ? 'Drop' : 'Fallhöjd'}</small><b id="drop"></b></div><div><small>${en ? 'Average' : 'Snitt'}</small><b id="average"></b></div><button id="steep" title="${en ? 'Show steepest point' : 'Visa brantaste punkten'}"><small>${en ? 'Steepest' : 'Brantast'} ↗</small><b></b></button></div>
+  <div class="profile-row"><button id="gradeMode">${en ? 'Slope' : 'Lutning'}</button><button id="heightMode">${en ? 'Elevation' : 'Höjd'}</button><output id="reading"></output></div>
+  <div id="plot" role="slider" tabindex="0" aria-label="${en ? 'Position on piste' : 'Punkt längs backen'}" aria-valuemin="0"><svg viewBox="0 0 300 130"></svg></div>
   <div class="legendScale" style="background:linear-gradient(to right,${stops.join(',')})"><span>0°</span>${legend}<span>32°+</span></div>
-  <small class="profile-note">${f.cat === 'OffPiste' ? 'Färgerna visar uppskattad lutning längs rutten över ca 60 m. De anger inte lavinfara.' : 'Uppskattad lutning längs pisten över ca 60 m. Färgerna visar lokal lutning, inte pistens klassning.'}</small>
+  <small class="profile-note"></small>
  </section>`
 }
 
@@ -50,6 +53,7 @@ export function mountProfile(f, partIndex, onPoint, onPart) {
   const $ = (id) => document.getElementById(id)
   const plot = $('plot'),
     svg = plot.querySelector('svg')
+  const en = plot.closest('.profile').lang === 'en'
   const marker = document.createElement('div')
   marker.id = 'profile-marker'
   document.body.append(marker)
@@ -57,7 +61,11 @@ export function mountProfile(f, partIndex, onPoint, onPart) {
     idx = Math.max(0, Math.min(part.samples.length - 1, i))
     const s = part.samples[idx],
       color = '#' + s.color.getHexString()
-    const reading = distance(s.d) + ' · ' + Math.round(s.elevation) + ' m ö.h.'
+    const reading =
+      distance(s.d) +
+      ' · ' +
+      Math.round(s.elevation) +
+      (en ? ' m asl' : ' m ö.h.')
     const value = angle(s.angle) + ' / ' + fmt(s.grade * 100) + ' %'
     $('reading').textContent = value
     plot.setAttribute('aria-valuenow', idx)
@@ -129,10 +137,13 @@ export function mountProfile(f, partIndex, onPoint, onPart) {
     )
     plot.setAttribute('aria-valuemax', part.samples.length - 1)
     const baseline = Math.min(60, Math.round(part.length))
-    plot.closest('.profile').querySelector('.profile-note').textContent =
-      'Uppskattad lutning längs pisten över ca ' +
-      baseline +
-      ' m. Färgerna visar lokal lutning, inte pistens klassning.'
+    plot.closest('.profile').querySelector('.profile-note').textContent = en
+      ? `Local slope estimated over ${baseline} m. Colors show steepness independently of the piste grade.`
+      : f.cat === 'OffPiste'
+        ? `Färgerna visar uppskattad lutning längs rutten över ca ${baseline} m. De anger inte lavinfara.`
+        : 'Uppskattad lutning längs pisten över ca ' +
+          baseline +
+          ' m. Färgerna visar lokal lutning, inte pistens klassning.'
     draw()
   }
   function pointer(e) {

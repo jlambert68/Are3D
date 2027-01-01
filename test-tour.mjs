@@ -16,6 +16,7 @@ try {
   })
   await p.context().setOffline(true)
   await p.goto(new URL('./Are3D.html', import.meta.url).href)
+  await p.click('[data-resort="are"]')
   await p.waitForSelector('#startRide')
   await p.click('#findHome')
   await p.waitForTimeout(1400)

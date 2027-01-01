@@ -2,11 +2,21 @@
 
 Open **Are3D.html** directly in a modern WebGL 2 browser. It contains all map assets. No API credentials or network connection are required to explore it.
 
+On your first visit, choose **Åre**, **Björnen**, **Duved & Tegefjäll** or **Flaine**. The first three share one Åre valley map. Flaine opens a separate French Alps map. Click the name at the top left to switch. The browser remembers your last selection, including area changes from the bottom cards. Overview and scenic views preserve that selection. If browser storage is disabled, the picker opens on every visit.
+
+## Flaine
+
+Use **Forum** to inspect the village and **Grandes Platières** to see the upper slopes. For unobstructed views, open the camera and select [Flaine Forum](docs/flaine-forum.jpg) or [Les Platières](docs/flaine-summit.jpg). Search for **Serpentine** to explore the slope profile. The camera button returns to the interactive map.
+
+Flaine has separate bookmarks, terrain, buildings, search results and views. The web app downloads the selected map on demand. The standalone file embeds both maps for offline use. The five Flaine sectors include 23 lifts, 65 downhill and activity entries, and 52 places to eat or drink. Two fun zones and 11 Nordic or touring entries have area markers only. Search accepts French names with or without accents. Try **DMC**, **Vernant**, **Gers** and **Les Cascades**. See the [coverage, sources and build instructions](docs/flaine.md) and [implementation plan](docs/flaine-plan.md).
+
+## Map controls
+
 Drag to pan, right-drag or Shift-drag to rotate and tilt, and scroll to zoom. On touchscreens, drag with one finger to pan, pinch to zoom or twist to rotate. Slide two fingers up together to tilt toward the horizon, or down for a top-down view. The compass resets north. The target resets the current view. Use the cards along the bottom to move between areas. Tap a line, marker or search result to inspect and save it. Saved places are local to the browser.
 
-Use the **camera** button for six unobstructed views, including Åreskutan, Åre torg, VM 8:an and Gondolen. The bottom cards switch viewpoints. Pan, zoom and rotate as usual. Press **Escape** or **×** to return to the map.
+Use the **camera** button for unobstructed views, including Åreskutan, Åre torg, VM 8:an and Gondolen. The bottom cards switch viewpoints. Pan, zoom and rotate as usual. Press **Escape** or **×** to return to the map.
 
-## Off-piste routes
+## Åre off-piste routes
 
 Turn on **Layers → Off-piste routes** to show dashed magenta lines alongside the pistes. Select the layer name under **Layers** or **More** to frame the routes and filter by area. Search also accepts `offpist`, `off-piste` and `freeride`. Select a route to inspect its estimated slope or elevation profile and save it.
 
@@ -16,7 +26,7 @@ The remaining 12 lines, including Susabäcken, are tagged as freeride or backcou
 
 ## Development
 
-Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to also regenerate the standalone file. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Run `node test-touch.mjs` to check touch gestures in mobile Chrome emulation. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
+Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to regenerate the combined standalone file and the two regional files in `offline/`. Open `offline/Flaine3D.html` for France or `offline/Are3D.html` for Sweden. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Run `node test.mjs resorts` and `node test.mjs resorts offline` to check the picker and saved selections. Run `node test-touch.mjs` to check touch gestures in mobile Chrome emulation. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
 
 ## GitHub Pages
 
@@ -26,7 +36,7 @@ Run `npm test` to check the production build at `/Are3D/` before pushing. If the
 
 Check [deployment runs](https://github.com/jlambert68/Are3D/actions/workflows/deploy.yml) for the commit being published. Once deployment succeeds, open [Åre 3D](https://jlambert68.github.io/Are3D/). The map includes the home marker and tour starting location.
 
-## Coverage and limitations
+## Åre coverage and limitations
 
 This is a visualization for exploring the resort. Check [SkiStar](https://www.skistar.com/en/ski-destinations/are/winter-in-are/weather-and-slopes/) for current operating information. Data are a snapshot. Search includes some unnumbered links, trails and off-piste features. The displayed counts describe database entries. They include parks, duplicate lift numbers and some unnamed points, and may differ from official totals. Approximate route associations are identified in the detail view. Two listings (Järvsvängen and Vesslan) have approximate point locations only. Area filters use approximate zones. Projected path lengths include component segments and may include overlaps.
 
@@ -34,7 +44,7 @@ Local coordinates are metres east and south of 13.035° E, 63.411° N, with a 37
 
 Snow, exposed rock, trees, water and lighting are modeled. Forest placement uses ESA WorldCover and mapped clearings. Groomed runs use mapped area polygons where available and estimated widths along line features. Building walls follow 3,484 OSM outlines. Facades, rooflines and heights are estimated where tags are missing. Lift structures follow mapped paths and use mapped pylon positions where available. Heights, spacing between unmapped towers, carriers, cable sag and station geometry are illustrative. The FPV scene uses a smoothed route and its own moving lift models.
 
-## Source assets
+## Åre source assets
 
 The data files in public are ready to use. Optional regeneration on Linux requires Python with requests, numpy, Pillow, scipy, shapely, GDAL with Python bindings and the PROJ EGM96 grid at `/usr/share/proj/egm96_15.gtx`. Run the following from the project root.
 

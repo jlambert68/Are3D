@@ -65,7 +65,7 @@ function chains(paths) {
   return result
 }
 
-export function profiles(paths, height, relief) {
+export function profiles(paths, height, relief, datum = 0) {
   return chains(paths)
     .map((path) => {
       if (height(...path[0]) < height(...path.at(-1))) path.reverse()
@@ -89,7 +89,7 @@ export function profiles(paths, height, relief) {
         const h = height(x, z)
         return {
           d,
-          elevation: h + 370,
+          elevation: h + datum,
           point: new Vector3(x, h * relief + 14, z),
         }
       })

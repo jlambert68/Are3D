@@ -15,14 +15,44 @@
       aria-label="Interactive terrain of Åre. Drag to pan, right drag to rotate, scroll to zoom. Swipe vertically with two fingers to tilt, pinch to zoom or twist to rotate."
     ></canvas>
     <div id="labels"></div>
-    <div id="loading"><img src="/mark.svg" alt="" />Building Åre in 3D…</div>
+    <div id="loading">
+      <img src="/mark.svg" alt="" /><span>Building the 3D map…</span>
+    </div>
+    <dialog
+      id="resortPicker"
+      aria-labelledby="pickerTitle"
+      aria-describedby="pickerHint"
+    >
+      <form method="dialog">
+        <button
+          id="closePicker"
+          type="submit"
+          value=""
+          aria-label="Close"
+          hidden
+        >
+          <span data-icon="X"></span>
+        </button>
+        <h1 id="pickerTitle">Choose a ski resort</h1>
+        <p id="pickerHint">We’ll reopen your last choice on this device.</p>
+        <div id="resortList"></div>
+      </form>
+    </dialog>
     <header>
-      <div id="brand" class="surface">
+      <button
+        id="brand"
+        class="surface"
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="resortPicker"
+        title="Change ski resort"
+      >
         <img src="/mark.svg" alt="" />
-        <div>
+        <span>
           <strong>Åre</strong><small><i></i>SWEDEN</small>
-        </div>
-      </div>
+        </span>
+        <span data-icon="ChevronDown"></span>
+      </button>
       <div class="surface" id="searchbar">
         <span data-icon="Search"></span
         ><input

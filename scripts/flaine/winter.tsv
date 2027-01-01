@@ -1,0 +1,100 @@
+name	kind	grade	sector	operator
+Aup de Véran	gondola		Aup de Véran	tc aup de veran
+Lindars Nord	chair_lift		Aup de Véran	ts lindars
+Aujon	platter		Aup de Véran	tk aujon
+Grand Grenier	platter		Aup de Véran	tk grand grenier
+Lapiaz	platter		Aup de Véran	tk lapiaz
+Stade de slalom	platter		Aup de Véran	tk stade de slalom
+Michalet	magic_carpet		Aup de Véran	tapis michalet
+Pré	magic_carpet		Aup de Véran	tapis pre
+Érable	downhill	Green	Aup de Véran	erable
+Pin	downhill	Green	Aup de Véran	pin
+Accès Lindars	downhill	Blue	Aup de Véran	acces lindars
+Aujon	downhill	Blue	Aup de Véran	aujon
+Calcédoine	downhill	Blue	Aup de Véran	calcedoine
+Célestine	downhill	Blue	Aup de Véran	celestine
+Cornaline	downhill	Blue	Aup de Véran	cornaline
+Méphisto inférieure	downhill	Blue	Aup de Véran	mephisto inf.
+Rubis	downhill	Blue	Aup de Véran	rubis
+Traversée Diamant Noir	downhill	Blue	Aup de Véran	trav.diamant noir
+Traversée Lapiaz	downhill	Blue	Aup de Véran	traversee lapiaz
+Bélial	downhill	Red	Aup de Véran	belial
+Calcite	downhill	Red	Aup de Véran	calcite
+Diable	downhill	Red	Aup de Véran	diable
+Diablotin	downhill	Red	Aup de Véran	diablotin
+Fred	downhill	Red	Aup de Véran	fred
+Jade	downhill	Red	Aup de Véran	jade
+Lapiaz	downhill	Red	Aup de Véran	lapiaz
+Lutin	downhill	Red	Aup de Véran	lutin
+Minos	downhill	Red	Aup de Véran	minos
+Agate	downhill	Black	Aup de Véran	agate
+Au fil de l’Aup bas	skitour		Aup de Véran	au fil de l'aup bas
+Au fil de l’Aup haut	skitour		Aup de Véran	au fil de l'aup haut
+Montée d’Aujon nocturne	skitour		Aup de Véran	montee d'aujon nocturne
+Montée des Lindars	skitour		Aup de Véran	montee des lindars
+Montée du Lapiaz	skitour		Aup de Véran	montee du lapiaz
+Stade de slalom	downhill	Red	Aup de Véran	stade de slalom
+Le Col	nordic	Green	Aup de Véran	le col
+L’Arbaron	nordic	Blue	Aup de Véran	arbaron fond
+Pierre Carrée	nordic	Red	Aup de Véran	pierre carree
+Le Plateau	nordic	Black	Aup de Véran	le plateau
+Gers	platter		Gers	tk gers
+La Peuf	downhill	Blue	Gers	la peuf
+Zéolite	downhill	Blue	Gers	zeolite
+Jaspe	downhill	Red	Gers	jaspe
+Les Cascades	downhill	Red	Gers	les cascades
+Jais	downhill	Black	Gers	jais
+Onyx	downhill	Black	Gers	onyx
+Vernant	chair_lift		Vernant	tsd de vernant
+Lac	chair_lift		Vernant	tsd du lac
+Corbalanche	chair_lift		Vernant	ts corbalanche
+Arolle	downhill	Green	Vernant	arolle
+Dolomie	downhill	Blue	Vernant	dolomie
+Grenat	downhill	Blue	Vernant	grenat
+Malice	downhill	Blue	Vernant	malice
+Silice	downhill	Blue	Vernant	silice
+Montée des Grands Vans par Vernant	skitour		Vernant	montee des gds vans par vernant
+Grandes Platières	gondola		Grandes Platières	tc des grandes platieres
+Tête des Verds	chair_lift		Grandes Platières	tsd tete des verds
+Désert Blanc	chair_lift		Grandes Platières	ts desert blanc
+Diamant Noir	chair_lift		Grandes Platières	ts diamant noir
+Ballacha	platter		Grandes Platières	tk balacha
+Télébenne	gondola		Grandes Platières	telebenne
+Épicéa	downhill	Green	Grandes Platières	epicea
+Mélèze	downhill	Green	Grandes Platières	meleze
+Cristal	downhill	Blue	Grandes Platières	cristal
+Émeraude	downhill	Blue	Grandes Platières	emeraude
+Iolite	downhill	Blue	Grandes Platières	iolite
+Saphir	downhill	Blue	Grandes Platières	saphir
+Serpentine	downhill	Blue	Grandes Platières	serpentine
+Tanzanite	downhill	Blue	Grandes Platières	tanzanite
+Turquoise	downhill	Blue	Grandes Platières	turquoise
+Almandine	downhill	Red	Grandes Platières	almandine
+Améthyste	downhill	Red	Grandes Platières	amethyste
+Azurite	downhill	Red	Grandes Platières	azurite
+Belzébuth	downhill	Red	Grandes Platières	belzebuth
+Démon	downhill	Red	Grandes Platières	demon
+Faust	downhill	Red	Grandes Platières	faust
+Lucifer	downhill	Red	Grandes Platières	lucifer
+Méphisto supérieure	downhill	Red	Grandes Platières	mephisto sup.
+Satan	downhill	Red	Grandes Platières	satan
+Diamant Noir	downhill	Black	Grandes Platières	diamant noir
+Quartz Park	downhill	Blue	Grandes Platières	quartz park
+Topaze	downhill	Red	Grandes Platières	topaze
+Montée des Platières	skitour		Grandes Platières	montee des platieres
+Urban Zone	downhill	Blue	Grandes Platières	urban zone
+Grands Vans	chair_lift		Grands Vans	tsd grands vans
+Gérats	chair_lift		Grands Vans	ts gerats
+La Forêt	platter		Grands Vans	tk la foret
+Véret	platter		Grands Vans	tk veret
+Bissac	magic_carpet		Grands Vans	tapis bissac
+Bissac	downhill	Green	Grands Vans	bissac
+Malachite	downhill	Green	Grands Vans	malachite
+Opale	downhill	Green	Grands Vans	opale
+Aigue Marine	downhill	Blue	Grands Vans	aigue marine
+Baudroie	downhill	Blue	Grands Vans	baudroie
+Tourmaline	downhill	Blue	Grands Vans	tourmaline
+Aventurine	downhill	Red	Grands Vans	aventurine
+Grand Chaudron	downhill	Red	Grands Vans	grand chaudron
+Combe de Véret	downhill	Black	Grands Vans	combe de veret
+Funny Slope	downhill	Blue	Grands Vans	funny slope

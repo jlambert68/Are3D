@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const vec = (...a) => new T.Vector3(...a)
 const up = vec(0, 1, 0)
@@ -10,9 +11,36 @@ const steel = 0x768897,
 const sides = [-1, 1]
 const distance = ([x, z], [a, b]) => Math.hypot(x - a, z - b)
 
+// Fit both haul ropes to the DEM before placing any towers. A raised shared
+// endpoint can only increase the clearance of the adjacent spans.
+export function fitRopes(nodes, height, spread, clearance, maxSag) {
+  return nodes.slice(1).map((b, i) => {
+    const a = nodes[i],
+      dx = b.x - a.x,
+      dz = b.z - a.z
+    const length = Math.hypot(dx, dz),
+      count = Math.ceil(length / 3)
+    const sag = Math.min(maxSag, length * length * 0.00017)
+    let raise = 0
+    for (let j = 0; j <= count; j++) {
+      const t = j / count
+      const rope = a.y + (b.y - a.y) * t - 4 * sag * t * (1 - t)
+      for (const sign of sides) {
+        const x = a.x + dx * t + (sign * spread * dz) / length
+        const z = a.z + dz * t - (sign * spread * dx) / length
+        raise = Math.max(raise, height(x, z) + clearance - rope)
+      }
+    }
+    a.y += raise
+    b.y += raise
+    return sag
+  })
+}
+
 export function liftNetwork(scene, height, pylons) {
   const mapped = new Set(pylons.map((p) => p.join()))
   const cube = new T.BoxGeometry()
+  const rounded = new RoundedBoxGeometry(1, 1, 1, 1, 0.115)
   const tube = new T.CylinderGeometry(1, 1, 1, 10)
   const metal = new T.MeshPhongMaterial({ shininess: 35, specular: 0x434956 })
   const dummy = new T.Object3D()
@@ -28,7 +56,15 @@ export function liftNetwork(scene, height, pylons) {
     const rail = f.kind === 'funicular',
       belt = f.kind === 'magic_carpet'
     const tow = !car && !gondola && !chair
-    const spread = car ? 6 : tow ? 1.55 : 3.55
+    const spread = car
+      ? 6
+      : f.doubleCable
+        ? 4.1
+        : f.openCabin
+          ? 2.15
+          : tow
+            ? 1.55
+            : 3.55
     const cells = new Map()
     function part(geometry, p, scale, rotation, color) {
       const key = [
@@ -68,16 +104,30 @@ export function liftNetwork(scene, height, pylons) {
       const { box, bar } = frame(p, angle)
       const dy = p.y - height(p.x, p.z)
       const r = car ? 1.5 : tow ? 0.27 : 0.62
-      box(0, -dy - 0.3, 0, 4 * r, 2, 4 * r, 0x90949a)
-      if (car && !terminal) {
+      if (!f.doubleCable || terminal)
+        box(0, -dy - 0.3, 0, 4 * r, 2, 4 * r, 0x90949a)
+      if ((car || f.doubleCable) && !terminal) {
         for (const s of sides)
           for (const t of sides) {
-            const leg = (y) => [s * (2 - y * 0.056), y, t * (1.55 - y * 0.035)]
-            bar(leg(-dy), leg(0), 0.22, steel)
-            for (let y = -dy; y < -1; y += 5) {
-              const [x, b, z] = leg(Math.min(0, y + 5))
-              bar(leg(y), [-x, b, z], 0.085, steel)
-              bar(leg(y), [x, b, -z], 0.085, steel)
+            const x = s * (2 + dy * 0.056),
+              z = t * (1.55 + dy * 0.035)
+            const foot = frame(p, angle).point(x, 0, z)
+            const base = height(foot.x, foot.z) - p.y
+            box(x, base, z, 1.3, 1.8, 1.3, 0x939699)
+            const leg = (u, sx = 1, sz = 1) => [
+              sx * T.MathUtils.lerp(x, 2 * s, u),
+              base * (1 - u),
+              sz * T.MathUtils.lerp(z, 1.55 * t, u),
+            ]
+            bar(leg(0), leg(1), 0.22, steel)
+            const sections = Math.ceil(dy / 5)
+            for (let j = 0; j < sections; j++) {
+              const u = j / sections,
+                next = (j + 1) / sections
+              bar(leg(u), leg(next, -1), 0.085, steel)
+              bar(leg(u), leg(next, 1, -1), 0.085, steel)
+              if (f.doubleCable && s === 1)
+                bar(leg(u), leg(u, -1), 0.075, steel)
             }
           }
       } else {
@@ -88,14 +138,12 @@ export function liftNetwork(scene, height, pylons) {
       for (const s of sides) {
         bar([0, -Math.min(dy, 4), 0], [s * spread, -0.8, 0], 0.115, steel)
         if (terminal) continue
-        box(s * spread, -0.45, 0, 0.32, 0.28, 3.8, steel)
-        for (let i = -1.5; i < 2; i += 0.6)
-          bar(
-            [s * spread - 0.14, -0.24, i],
-            [s * spread + 0.14, -0.24, i],
-            0.24,
-            dark,
-          )
+        for (const offset of f.doubleCable ? [-0.43, 0.43] : [0]) {
+          const wire = s * spread + offset
+          box(wire, -0.45, 0, 0.32, 0.28, 3.8, steel)
+          for (let i = -1.5; i < 2; i += 0.6)
+            bar([wire - 0.14, -0.24, i], [wire + 0.14, -0.24, i], 0.24, dark)
+        }
         if (!tow) {
           box(s * (spread + 0.62), -0.16, 0, 0.64, 0.1, 4.2, steel)
           for (const y of [0.42, 0.91])
@@ -128,7 +176,7 @@ export function liftNetwork(scene, height, pylons) {
     }
 
     function carrier(p, angle) {
-      const { bar, box } = frame(p, angle)
+      const { bar, box, point } = frame(p, angle)
       box(0, 0, 0, 0.24, 0.21, 0.65, steel)
       if (tow) {
         bar([0, 0, 0], [0, -3.3, -0.48], 0.048, dark)
@@ -157,6 +205,52 @@ export function liftNetwork(scene, height, pylons) {
             bar([x + 0.29, -2.62, 0.45], [x + 0.29, -3.56, 0.75], 0.036, steel)
             box(x + 0.29, -3.56, 0.75, 0.9, 0.09, 0.16, dark)
           }
+        }
+      } else if (f.openCabin) {
+        bar([0, 0, 0], [0, -1.23, -0.33], 0.09, steel)
+        box(0, -3.22, 0, 1.56, 0.18, 1.04, dark)
+        for (const s of sides) {
+          bar([0, -1.23, -0.33], [s * 0.7, -1.38, -0.46], 0.055, steel)
+          bar([s * 0.7, -1.38, -0.46], [s * 0.7, -3.2, -0.46], 0.055, steel)
+          box(s * 0.73, -2.74, 0, 0.065, 0.88, 1, red)
+          box(0, -2.74, s * 0.47, 1.42, 0.88, 0.07, red)
+          bar([s * 0.73, -2.21, -0.5], [s * 0.73, -2.21, 0.5], 0.045, dark)
+          bar([-0.73, -2.21, s * 0.47], [0.73, -2.21, s * 0.47], 0.045, dark)
+        }
+      } else if (gondola && f.uid) {
+        const width = f.doubleCable ? 3.05 : 2.46,
+          depth = f.doubleCable ? 3.5 : 2.24
+        const shell = (y, w, h, d, c) =>
+          part(rounded, point(0, y, 0), vec(w, h, d), angle, c)
+        if (f.doubleCable) {
+          box(0, -0.08, 0, 1.1, 0.17, 1.15, dark)
+          for (const s of sides) box(s * 0.43, 0, 0, 0.19, 0.26, 1.54, steel)
+        }
+        bar([0, 0, 0], [0, -1.71, -0.36], 0.125, steel)
+        bar([0, -1.71, -0.36], [0, -1.94, 0.37], 0.125, steel)
+        shell(-3.24, width, 2.4, depth, 0xad2721)
+        shell(-3.06, width + 0.08, 1.61, depth + 0.08, 0x20384b)
+        shell(-2.05, width + 0.05, 0.32, depth + 0.06, snow)
+        shell(-4.44, width - 0.13, 0.26, depth - 0.12, dark)
+        for (const s of sides) {
+          const x = s * (width / 2 + 0.05)
+          for (const t of [-0.26, 0, 0.26])
+            box(x, -3.28, t * depth, 0.06, 2.09, 0.075, dark)
+          for (const t of [-0.25, 0.25])
+            box(t * width, -3.06, s * (depth / 2 + 0.05), 0.06, 1.5, 0.07, dark)
+          box(x, -2.58, 0, 0.03, 0.067, depth * 0.76, 0x7d9bac)
+          box(
+            0,
+            -2.58,
+            s * (depth / 2 + 0.055),
+            width * 0.77,
+            0.07,
+            0.03,
+            0x9eb9cd,
+          )
+          box(x, -4.18, 0, 0.22, 0.33, 1.24, dark)
+          for (let k = -2; k <= 2; k++)
+            box(x, -4.03, k * 0.23, 0.26, 0.08, 0.05, steel)
         }
       } else {
         const w = car ? 4 : 2.55,
@@ -212,9 +306,21 @@ export function liftNetwork(scene, height, pylons) {
             ? 5.4
             : terminal
               ? 5.7
-              : 14
+              : f.doubleCable
+                ? 25
+                : 14
         return vec(x, height(x, z) + (rail || belt ? 0.26 : clearance), z)
       })
+      const fitted =
+        f.uid && !rail && !belt
+          ? fitRopes(
+              nodes,
+              height,
+              spread,
+              tow ? 3.65 : 5.25,
+              tow ? 0.65 : f.doubleCable ? 8 : 3.6,
+            )
+          : null
       let along = 0
       const span = pathNodes
         .slice(1)
@@ -238,6 +344,42 @@ export function liftNetwork(scene, height, pylons) {
                 dark,
               )
           } else {
+            if (f.covered) {
+              const pitch = new T.Quaternion().setFromEuler(
+                new T.Euler(-Math.atan2(b.y - a.y, len), yaw, 0, 'YXZ'),
+              )
+              const end = frame(b, yaw)
+              const rib = (pt) => {
+                for (const sign of sides) {
+                  rod(pt(sign * 1, 0, 0), pt(sign * 1, 1.85, 0), 0.052, steel)
+                  rod(
+                    pt(sign * 1, 1.85, 0),
+                    pt(sign * 0.61, 2.45, 0),
+                    0.055,
+                    steel,
+                  )
+                }
+                rod(pt(-0.61, 2.45, 0), pt(0.61, 2.45, 0), 0.06, steel)
+              }
+              if (i === 1) rib(point)
+              rib(end.point)
+              for (const sign of sides) {
+                for (const [x, y, r, c] of [
+                  [0.98, 0.25, 0.13, glass],
+                  [1, 1.8, 0.06, steel],
+                  [0.81, 2.18, 0.19, 0xa6c0cd],
+                ]) {
+                  rod(point(sign * x, y, 0), end.point(sign * x, y, 0), r, c)
+                }
+              }
+              part(
+                cube,
+                a.clone().lerp(b, 0.5).addScaledVector(up, 2.48),
+                vec(1.47, 0.16, a.distanceTo(b) + 0.05),
+                pitch,
+                snow,
+              )
+            }
             part(
               cube,
               a.clone().lerp(b, 0.5),
@@ -252,9 +394,11 @@ export function liftNetwork(scene, height, pylons) {
         }
         if (i === 1) support(a, yaw, true)
         support(b, yaw, i === nodes.length - 1)
-        let sag = Math.min(car ? 20 : tow ? 0.65 : 3.6, len * len * 0.00017)
+        let sag =
+          fitted?.[i - 1] ??
+          Math.min(car ? 20 : tow ? 0.65 : 3.6, len * len * 0.00017)
         const n = Math.max(2, Math.ceil(len / 10))
-        for (let j = 1; j < n; j++) {
+        for (let j = 1; !fitted && j < n; j++) {
           const t = j / n,
             p = a.clone().lerp(b, t)
           sag = Math.min(
@@ -266,11 +410,14 @@ export function liftNetwork(scene, height, pylons) {
         for (const [k, s] of sides.entries()) {
           const wire = (t) =>
             point(s * spread, (b.y - a.y) * t - 4 * sag * t * (1 - t), len * t)
-          let prev = wire(0)
-          for (let j = 1; j <= n; j++) {
-            const p = wire(j / n)
-            rod(prev, p, car ? 0.112 : 0.057, dark)
-            prev = p
+          for (const shift of f.doubleCable ? [-0.43, 0.43] : [0]) {
+            const offset = point(shift, 0, 0).sub(a)
+            let prev = wire(0).add(offset)
+            for (let j = 1; j <= n; j++) {
+              const p = wire(j / n).add(offset)
+              rod(prev, p, car ? 0.112 : 0.057, dark)
+              prev = p
+            }
           }
           while (next[k] < along + len) {
             carrier(wire((next[k] - along) / len), yaw + k * Math.PI)

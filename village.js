@@ -36,6 +36,51 @@ function timber() {
   }, 1024)
 }
 
+// Four bays of precast panels, deep window reveals and reflected alpine sky.
+function concrete() {
+  const rand = randomSequence(125)
+  return texture((c, w) => {
+    function rect(fill, ...bounds) {
+      c.fillStyle = fill
+      c.fillRect(...bounds)
+    }
+    for (const base of ['#c2b9a5', '#737b82', '#dad3bf', '#a6a09a']) {
+      rect(base, 0, 0, w, 256)
+      for (let x = 0; x < w; x += 5) {
+        rect('rgba(44,40,36,' + rand() * 0.07 + ')', x, 0, 3, 256)
+      }
+      for (let n = 0; n < 6000; n++)
+        rect('rgba(57,52,48,.15)', rand() * w, rand() * 256, 2, 2)
+      for (let x = 0; x < w; x += 256) {
+        rect('#625e58', x, 0, 2, 256)
+        rect('#524e49', x + 16, 20, 226, 194)
+        rect('#292c2d', x + 26, 26, 212, 182)
+        const glass = c.createLinearGradient(0, 42, 0, 204)
+        glass.addColorStop(0, '#1c2a33')
+        glass.addColorStop(0.52, '#69839a')
+        glass.addColorStop(0.56, '#415364')
+        glass.addColorStop(1, '#93a9b5')
+        rect(glass, x + 31, 38, 202, 165)
+        if (rand() < 0.65)
+          rect(
+            rand() < 0.32 ? '#e7bb85' : '#bcb6a6',
+            x + 31,
+            40,
+            30 + rand() * 110,
+            161,
+          )
+        for (const offset of [73, 180]) rect('#2e3234', x + offset, 36, 6, 170)
+        rect('#303639', x + 26, 155, 210, 6)
+        rect('#dce5ed', x + 15, 210, 228, 7)
+        rect('#726d67', x + 14, 217, 228, 4)
+      }
+      rect('#58544f', 0, 0, w, 4)
+      rect('#e3dace', 0, 252, w, 4)
+      c.translate(0, 256)
+    }
+  }, 1024)
+}
+
 function batch() {
   const positions = [],
     colors = [],
@@ -66,7 +111,7 @@ function batch() {
     m.castShadow = m.receiveShadow = true
     return m
   }
-  return { tri, quad, mesh }
+  return { tri, quad, mesh, hasFaces: () => positions.length > 0 }
 }
 
 // Clip each roof triangle to the two planes of the ridge. This also handles
@@ -101,27 +146,32 @@ export function village(
   })
   const facade = solid.clone()
   facade.map = timber()
+  let concreteMat
   buildings.forEach(([x, z, w, d, a], index) => {
     if (!accept(x, z, w, d)) return
     const [xy, type, roof, levels, total, rise] = footprints[index]
+    const station = type === 'station'
+    const modern = type === 'block' || station
     const pts = []
     for (let i = 0; i < xy.length; i += 2)
       pts.push(new T.Vector2(xy[i], xy[i + 1]))
     const triangles = T.ShapeUtils.triangulateShape(pts, [])
     if (!triangles.length) return
     const key = Math.floor(x / 512) + 100 * Math.floor(z / 512)
-    if (!chunks.has(key)) chunks.set(key, [batch(), batch(), []])
-    const [shell, walls, accents] = chunks.get(key)
+    if (!chunks.has(key)) chunks.set(key, [batch(), batch(), [], batch()])
+    const [shell, timberWalls, accents, blockWalls] = chunks.get(key)
+    const walls = modern ? blockWalls : timberWalls
     const span = Math.min(w, d)
     const floors = Math.max(
       1,
       Number(levels) || (w * d < 65 ? 1 : w * d > 650 ? 4 : 2),
     )
-    const peak =
-      Number(rise) ||
-      (roof === 'flat' || (!roof && span > 27)
-        ? 0.22
-        : Math.min(span * 0.26, 5))
+    const peak = modern
+      ? 0
+      : Number(rise) ||
+        (roof === 'flat' || (!roof && span > 27)
+          ? 0.22
+          : Math.min(span * 0.26, 5))
     const wallHeight = Math.max(2.4, parseFloat(total) - peak || floors * 3.1)
     const ground = pts.map((p) => height(p.x, p.y))
     const floor = Math.max(
@@ -138,8 +188,11 @@ export function village(
     const row = (index * 13 + Math.floor(x / 25)) & 3
     const winding = Math.sign(T.ShapeUtils.area(pts))
     const entry = ground.indexOf(Math.min(...ground))
-    const paneWidth = 2.9 + (index % 8) * 0.16
-    const tint = [0x963c2b, 0x564641, 0x333c46, 0xcba077][row]
+    const paneWidth = station ? 6.5 : 2.9 + (index % 8) * 0.16
+    const tint = modern
+      ? 0xb8b4a9
+      : [0x963c2b, 0x564641, 0x333c46, 0xcba077][row]
+    let vents = modern && span > 15 && w * d > 720
     for (const [i, p] of pts.entries()) {
       const q = pts[(i + 1) % pts.length]
       const length = p.distanceTo(q)
@@ -184,7 +237,7 @@ export function village(
         transform.updateMatrix()
         accents.push([transform.matrix.clone(), new T.Color(color)])
       }
-      const trim = row === 3 ? 0x594334 : 0xeee7d9
+      const trim = modern ? 0x96948f : row === 3 ? 0x594334 : 0xeee7d9
       board(0, floor + wallHeight * 0.5, 0.04, 0.22, wallHeight, 0.18, trim)
       if (i === entry && length > 2) {
         const t = 0.5 / (u * 4)
@@ -194,12 +247,108 @@ export function village(
         board(t, floor + 2.64, 0.52, 2.3, 0.28, 1.2, 0xf5f9ff)
         board(t, floor - 0.2, 0.6, 2.1, 0.5, 1.35, 0x7d7a76)
       }
-      if (length >= 5 && Math.abs(side(p) - side(q)) < 0.8) {
+      if (!modern && length >= 5 && Math.abs(side(p) - side(q)) < 0.8) {
         board(0.5, eave - 0.07, 0.22, length + 0.6, 0.25, 0.58, 0x433735)
         board(0.5, eave + 0.18, 0.22, length + 0.7, 0.26, 0.7, 0xf4f8ff)
       }
+      if (modern && length >= 2) {
+        board(0.5, eave + 0.42, 0.05, length, 0.46, 0.32, 0x95948c)
+        board(0.5, eave + 0.7, 0.05, length, 0.14, 0.4, 0xf4f8ff)
+        // Snow caps, curb and louvres on a rooftop ventilation unit.
+        if (vents && length > 13) {
+          vents = false
+          board(0.5, eave + 0.68, -3, 4, 1.05, 2.4, 0x69717a)
+          board(0.5, eave + 1.29, -3, 4.2, 0.22, 2.62, 0xf4f8ff)
+          for (let j = 0; j < 4; j++)
+            board(
+              0.5,
+              eave + 0.48 + j * 0.17,
+              -1.78,
+              3.54,
+              0.08,
+              0.08,
+              0x313d44,
+            )
+        }
+        if (station && length > 4) {
+          board(0.5, eave - 0.96, 0.36, length, 1.94, 0.76, 0x353c46)
+          board(0.5, eave - 1.77, 0.45, length, 0.19, 0.86, 0xd94e2f)
+          board(0.5, eave + 0.09, 0.44, length, 0.26, 0.95, 0xeaf0f8)
+          board(
+            0.5,
+            floor + wallHeight * 0.38,
+            0.13,
+            length,
+            wallHeight * 0.76,
+            0.34,
+            0x75797c,
+          )
+          // The DMC alignment runs NW–SE between the two large terminals.
+          const towardLine = (outward.x + outward.y) * (z > 0 ? -1 : 1)
+          if (towardLine > 1.3 && length > 9 && length < 12) {
+            const h = Math.min(9, wallHeight - 3)
+            for (const sign of [-1, 1]) {
+              const center = 0.5 + (sign * 2.15) / length
+              board(center, floor + h / 2, 0.77, 4.05, h, 0.26, 0x172330)
+              board(center, floor + h, 0.95, 4.24, 0.36, 1.18, 0xe7eef6)
+              for (const edge of [-1, 1])
+                board(
+                  center + (edge * 1.98) / length,
+                  floor + h / 2,
+                  1,
+                  0.25,
+                  h,
+                  0.69,
+                  0x8c939a,
+                )
+              board(center, floor + h - 0.41, 0.95, 2.1, 0.1, 0.18, 0xffdfa0)
+            }
+          }
+          const bays = Math.ceil(length / 5)
+          for (let k = 0; k < bays; k++) {
+            board(
+              k / bays,
+              floor + wallHeight * 0.5,
+              0.34,
+              0.34,
+              wallHeight,
+              0.64,
+              0x50565c,
+            )
+          }
+        }
+        if (!station && outward.y > 0 && length > 5 && floors >= 3) {
+          // Projecting slabs and full-height dividers cast real shadows onto the glazing.
+          for (let l = 1; l < floors; l++) {
+            const y = floor + (wallHeight * l) / floors
+            board(0.5, y, 0.58, length, 0.26, 1.28, 0xada99f)
+            board(
+              0.5,
+              y + 0.66,
+              1.14,
+              length,
+              0.96,
+              0.12,
+              index % 3 === 0 ? 0x6a7377 : 0xbcb8ae,
+            )
+            board(0.5, y + 1.17, 1.14, length, 0.08, 0.18, 0x383c41)
+            board(0.5, y + 1.24, 1.14, length, 0.07, 0.2, 0xf8faff)
+          }
+          const bays = Math.round(length / 3.6)
+          for (let k = 0; k <= bays; k++)
+            board(
+              k / bays,
+              floor + wallHeight * 0.5,
+              0.57,
+              0.17,
+              wallHeight,
+              1.25,
+              0xcac6bd,
+            )
+        }
+      }
       // Projecting timber balconies on the longer downhill facades.
-      if (length >= 6 && outward.y > -0.18 && index % 5 !== 1) {
+      if (!modern && length >= 6 && outward.y > -0.18 && index % 5 !== 1) {
         const width = Math.min(length - 0.5, 11)
         for (let level = 1; level < Math.min(5, floors); level++) {
           const y = floor + (wallHeight * level) / floors
@@ -268,13 +417,17 @@ export function village(
           .add(ps[2])
           .multiplyScalar(1 / 3)
       }
+      if (modern) {
+        shell.tri(...ps.map((p) => vertex(p, eave + 0.35)), 0xf5f9ff)
+        continue
+      }
       for (const sign of [-1, 1]) {
         const face = half(ps, side, sign).map((p) => vertex(p, top(p) + 0.35))
         for (let i = 2; i < face.length; i++)
           shell.tri(face[0], face[i - 1], face[i], 0xf5f9ff)
       }
     }
-    if (largest > 14 && index % 5) {
+    if (largest > 14 && index % 5 && !station) {
       const { x, y: z } = chimney,
         h = top(chimney) + 1.7
       const edge = [
@@ -290,7 +443,14 @@ export function village(
       shell.quad(...edge, 0xc3c8ce)
     }
   })
-  for (const [shell, walls, accents] of chunks.values()) {
+  for (const [shell, walls, accents, blockWalls] of chunks.values()) {
+    if (blockWalls.hasFaces()) {
+      if (!concreteMat) {
+        concreteMat = solid.clone()
+        concreteMat.map = concrete()
+      }
+      group.add(blockWalls.mesh(concreteMat))
+    }
     const details = new T.InstancedMesh(block, detailMat, accents.length)
     accents.forEach(([m, c], i) => {
       details.setMatrixAt(i, m)

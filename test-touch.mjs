@@ -15,6 +15,8 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.context().setOffline(true)
   await page.goto(new URL('./Are3D.html', import.meta.url).href)
+  const resort = process.argv.includes('flaine') ? 'flaine' : 'are'
+  await page.click('[data-resort="' + resort + '"]')
   await page.waitForSelector('#labels button')
   const client = await page.context().newCDPSession(page)
   const fingers = (x1, y1, x2, y2) => [

@@ -1,9 +1,10 @@
 import '@fontsource-variable/inter'
 import './style.css'
+import { createResortPicker, readPreference, writePreference } from './resorts'
 import { profileHTML, mountProfile } from './profile'
 import { installTour } from './tour'
 import { home } from './tour-route'
-import { makeMap, views, colors, asset } from './scene'
+import { makeMap, colors, asset } from './scene'
 import {
   createElement,
   Camera,
@@ -106,7 +107,7 @@ const normalize = (s) =>
   s
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f\s_:-]/g, '')
+    .replace(/[\u0300-\u036f\s_:.'’–-]/g, '')
 const panel = $('panel'),
   query = $('query')
 let scenic = false,
@@ -119,12 +120,14 @@ let map,
   zone = '',
   subtype = '',
   results = []
-let saved = new Set(JSON.parse(localStorage.getItem('saved') || '[]'))
+let config, views, saved
+const picker = createResortPicker(asset, svg)
 // Preserve bookmarks created when freeride routes were listed under Trails.
-const id = (f) =>
+const oldId = (f) =>
   [f.cat === 'OffPiste' ? 'Trails' : f.cat, f.ref, f.name, f.paths[0][0]].join(
     '|',
   )
+const id = (f) => f.uid ?? oldId(f)
 const offPisteNote =
   '<div class="off-note">Mapped routes only. No live snow or avalanche conditions. Do not use for navigation.</div>'
 function routeSource(f) {
@@ -161,6 +164,7 @@ const desc = (f) =>
   [
     f.level && f.level !== 'Other' ? f.level : kind(f),
     f.group || f.zone,
+    f.areaOnly && 'Area only',
     f.cat === 'OffPiste' &&
       (f.approx ? '≈ ' : '') + (f.length / 1000).toFixed(2) + ' km',
   ]
@@ -263,9 +267,15 @@ function render() {
   const title =
     {
       layers: 'Map layers',
-      search: 'Explore Åre',
+      search: 'Explore ' + config.name,
       detail:
-        chosen?.cat === 'Slopes' ? 'Nedfart' : chosen ? category(chosen) : '',
+        chosen?.cat === 'Slopes'
+          ? config.profileLanguage === 'sv'
+            ? 'Nedfart'
+            : 'Piste'
+          : chosen
+            ? category(chosen)
+            : '',
       saved: 'Saved places',
       info: 'About this map',
       More: 'More places',
@@ -322,6 +332,10 @@ function render() {
             [
               f.ref,
               f.name,
+              ...(f.aliases ?? []),
+              f.cat === 'Dining' ? 'food dining restaurants' : '',
+              f.cat === 'Slopes' ? 'piste ski run slope' : '',
+              f.cat === 'Lifts' ? 'lift remontée' : '',
               kind(f),
               f.kind,
               f.cat,
@@ -337,6 +351,7 @@ function render() {
       })
       .sort(
         (a, b) =>
+          Number(normalize(b.name) === q) - Number(normalize(a.name) === q) ||
           Number(normalize(b.ref) === q) - Number(normalize(a.ref) === q) ||
           Number(normalize(b.name).startsWith(q)) -
             Number(normalize(a.name).startsWith(q)) ||
@@ -350,10 +365,9 @@ function render() {
           ...new Set(
             map.features
               .filter((f) => section === 'search' || f.cat === section)
-              .map((f) => f.group)
+              .flatMap((f) => [f.group, f.zone])
               .filter(Boolean),
           ),
-          ...views.slice(0, 5).map(([name]) => name),
         ]
           .map(
             (n) =>
@@ -421,6 +435,7 @@ function render() {
       '<div class="list">' +
       cats
         .slice(section === 'layers' ? 0 : 3)
+        .filter((k) => map.features.some((f) => f.cat === k))
         .map(row)
         .join('')
     if (section === 'layers')
@@ -450,7 +465,7 @@ function render() {
       '</h2><p>' +
       grade(f) +
       escape(
-        f.cat === 'Slopes'
+        f.cat === 'Slopes' && config.profileLanguage === 'sv'
           ? ({
               Green: 'Grön',
               Blue: 'Blå',
@@ -464,17 +479,31 @@ function render() {
       ) +
       '</p>' +
       (f.cat === 'OffPiste' ? offPisteNote + routeSource(f) : '') +
-      (f.profiles
-        ? profileHTML(f)
-        : '<div class="metrics"><div><small>Elevation</small>~' +
-          f.elevation +
-          ' m</div>' +
-          (f.length
-            ? '<div><small>Mapped length</small>' +
-              (f.length / 1000).toFixed(2) +
-              ' km</div>'
-            : '') +
-          '</div>') +
+      (f.areaOnly
+        ? '<p>Approximate area only. No verified route geometry is available.</p>'
+        : '') +
+      (f.summerOnly
+        ? '<p>Listed in the summer guide. Check winter availability.</p>'
+        : '') +
+      (f.listing
+        ? '<p><a target="_blank" rel="noopener" href="https://www.flaine.com/fiche/' +
+          encodeURIComponent(f.listing) +
+          '/">Flaine dining guide ↗</a></p>'
+        : '') +
+      (f.seats ? '<p>' + f.seats + ' people per carrier</p>' : '') +
+      (f.areaOnly
+        ? ''
+        : f.profiles?.length
+          ? profileHTML(f, config.profileLanguage)
+          : '<div class="metrics"><div><small>Elevation</small>~' +
+            f.elevation +
+            ' m</div>' +
+            (f.length
+              ? '<div><small>Mapped length</small>' +
+                (f.length / 1000).toFixed(2) +
+                ' km</div>'
+              : '') +
+            '</div>') +
       (f.home
         ? '<p>Hus 4 • ungefärlig position vid 4B. Den markerade turen är en simulering, inte en vägbeskrivning.</p>'
         : f.approx && !f.guide
@@ -484,8 +513,7 @@ function render() {
       (saved.has(id(f)) ? svg.Check + 'Saved' : svg.Bookmark + 'Save') +
       '</button></div>'
   } else if (section === 'info') {
-    html +=
-      '<div class="list about"><p>Drag to pan, scroll or pinch to zoom. Swipe up with two fingers to see the horizon or down for a more overhead view. Twist to rotate. With a mouse, right-drag or Shift-drag to rotate and tilt. Tap a line or marker for details.</p><p>Use the camera button for scenic views. Press Escape or × to return. Snow, trees, facades, roof shapes and lift structures are modeled. Heights are exaggerated 1.36×. Routes and place listings may be incomplete or approximate. No live opening status. Check <a href="https://www.skistar.com/en/ski-destinations/are/winter-in-are/weather-and-slopes/" target="_blank" rel="noopener">SkiStar</a> for current conditions.</p><p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> (ODbL). Detailed relief adapted from <a href="https://doi.org/10.7910/DVN/3VDC4W" target="_blank">ArcticDEM</a> v4.1 (Porter et al., Polar Geospatial Center). Forest cover adapted from <a href="https://doi.org/10.5281/zenodo.7254221" target="_blank">ESA WorldCover</a> 2021 v200. Both <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Surrounding elevation adapted from <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank">Copernicus DEM GLO-30</a>. Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></div>'
+    html += config.info
   }
   panel.classList.remove('overviewing')
   panel.innerHTML = html
@@ -494,11 +522,16 @@ function render() {
     save.className = 'bookmarkProfile'
     const isSaved = saved.has(id(chosen))
     save.setAttribute('aria-pressed', String(isSaved))
-    save.title = isSaved
-      ? 'Ta bort från sparade'
-      : chosen.cat === 'OffPiste'
-        ? 'Spara rutten'
-        : 'Spara backen'
+    save.title =
+      config.profileLanguage === 'en'
+        ? isSaved
+          ? 'Remove from saved'
+          : 'Save piste'
+        : isSaved
+          ? 'Ta bort från sparade'
+          : chosen.cat === 'OffPiste'
+            ? 'Spara rutten'
+            : 'Spara backen'
     save.setAttribute('aria-label', save.title)
     save.innerHTML = svg.Bookmark
     panel
@@ -574,7 +607,7 @@ panel.onclick = (e) => {
   }
   if (d.action === 'save') {
     toggle(saved, id(chosen))
-    localStorage.setItem('saved', JSON.stringify([...saved]))
+    writePreference(config.bookmarks, [...saved])
     render()
   }
 }
@@ -583,7 +616,13 @@ function paint({ state, features, project, point, occluded, selected }) {
   $('north').firstElementChild.style.transform = 'rotate(' + state[3] + 'rad)'
   $('mode').textContent = state[4] > 1.54 ? '3D' : '2D'
   if (scenic) return
-  const boxes = [],
+  // Keep markers clear of the controls even on a narrow portrait screen.
+  const boxes = [
+      ...document.querySelectorAll('header > *,#filters,#areas'),
+    ].map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return [x + width / 2, y + height / 2, width, height]
+    }),
     used = new Set()
   function place(key, position, html, style, w, h, gap = 10) {
     const screen = project(position)
@@ -634,7 +673,7 @@ function paint({ state, features, project, point, occluded, selected }) {
     buttons.clear()
     return
   }
-  if (!isList() && selected !== home)
+  if (config.tour && !isList() && selected !== home)
     place(
       home,
       home.anchor,
@@ -663,9 +702,7 @@ function paint({ state, features, project, point, occluded, selected }) {
           ['Å33', 'B37', 'B40', '104', '111'].includes(f.ref)),
     )
     for (const f of candidates.filter(
-      (f) =>
-        f.cat === 'Peaks' &&
-        (f.name === 'Åreskutan' || d < 4600 || f.name === 'Mullfjället'),
+      (f) => f.cat === 'Peaks' && (config.peaks.includes(f.name) || d < 4600),
     )) {
       const p = f.anchor.clone()
       p.y += d * 0.037
@@ -676,7 +713,7 @@ function paint({ state, features, project, point, occluded, selected }) {
           svg.Peaks +
           escape(f.name) +
           ' <em>' +
-          (f.name === 'Åreskutan' ? '1,420' : f.elevation) +
+          (config.summitHeights?.[f.name] ?? f.elevation) +
           ' m</em></span>',
         'pin peak',
         160,
@@ -684,12 +721,7 @@ function paint({ state, features, project, point, occluded, selected }) {
       )
     }
     if (!isList())
-      for (const [n, x, z] of [
-        ['Åre by', 2300, 1110],
-        ['Duved', -5720, 1850],
-        ['Björnen', 5890, 2680],
-        ['Tegefjäll', -3010, 1630],
-      ])
+      for (const [n, x, z] of config.towns)
         place(n, point([x, z], 65), n, 'town', 96, 38)
     const priority = ['Slopes', 'Lifts', 'OffPiste']
     for (const f of candidates.sort(
@@ -702,21 +734,7 @@ function paint({ state, features, project, point, occluded, selected }) {
           selected !== home &&
           !isList() &&
           d > 3700 &&
-          ![
-            'Å29',
-            'Å22',
-            'Å34',
-            'H23',
-            'B37',
-            'B40',
-            'D3',
-            'D9',
-            'Å19',
-            'Å14',
-            'Å31',
-            'H24',
-            'B36',
-          ].includes(f.ref)
+          !config.majorLifts.includes(f.ref || f.name)
         )
           continue
         if (!isList() && d > 3000 && f.name.endsWith('2')) continue
@@ -749,7 +767,17 @@ function paint({ state, features, project, point, occluded, selected }) {
           compact ? 6 : 12,
         )
       } else if (f.cat === 'Slopes') {
-        if (f.ref && (d < 6800 || isList()))
+        if (config.namedRuns && (d < 2600 || isList())) {
+          place(
+            f,
+            p,
+            '<span>' + grade(f) + escape(f.name) + '</span>',
+            'pin peak piste',
+            f.name.length * 7 + 43,
+            26,
+            compact ? 14 : 24,
+          )
+        } else if (f.ref && (d < 6800 || isList()))
           place(
             f,
             p,
@@ -775,21 +803,58 @@ function paint({ state, features, project, point, occluded, selected }) {
       buttons.delete(key)
     }
 }
-function go(i) {
+function go(i, instant = false) {
   if (i < 0) return
   area = i
   open()
-  map.preset(i)
+  map.preset(i, instant)
+  picker.remember(config, i)
   for (const b of $('areas').children)
     b.classList.toggle('current', +b.dataset.area === i)
+  $('areas')
+    .querySelector('.current')
+    ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 async function start() {
-  map = await makeMap($('map'), paint, select)
-  startTour = installTour(
-    map,
-    () => open(),
-    () => select(home),
+  const { resort, view: initialView } = await picker.initialView()
+  config = resort.map
+  views = config.views
+  $('credits').textContent = config.credits
+  $('loading').querySelector('span').textContent =
+    'Building ' + config.name + ' in 3D…'
+  $('map').setAttribute(
+    'aria-label',
+    'Interactive terrain of ' +
+      config.name +
+      '. Drag to pan, right drag to rotate, scroll to zoom. Swipe vertically with two fingers to tilt, pinch to zoom or twist to rotate.',
   )
+  const bookmarks = readPreference(config.bookmarks)
+  saved = new Set(Array.isArray(bookmarks) ? bookmarks : [])
+  map = await makeMap($('map'), paint, select, config, initialView)
+  // Older saves used the display name and first vertex. Migrate by name
+  // on this map only, including previously used spellings and split routes.
+  for (const entry of [...saved]) {
+    if (typeof entry !== 'string' || !entry.includes('|')) continue
+    const [cat, , title] = entry.split('|')
+    const match = map.features.find(
+      (f) =>
+        f.uid &&
+        f.cat === cat &&
+        [f.name, ...(f.aliases ?? [])].some(
+          (n) => normalize(n) === normalize(title),
+        ),
+    )
+    if (match) {
+      saved.delete(entry)
+      saved.add(match.uid)
+    }
+  }
+  if (config.tour)
+    startTour = installTour(
+      map,
+      () => open(),
+      () => select(home),
+    )
   $('filters').innerHTML = ['Slopes', 'Lifts', 'Dining', 'More']
     .map(
       (k) =>
@@ -807,13 +872,13 @@ async function start() {
     if (b) open(b.dataset.cat)
   }
   function cards() {
-    $('areas').innerHTML = (scenic ? [6, 7, 8, 9, 10, 11] : [5, 0, 1, 2, 3, 4])
+    $('areas').innerHTML = (scenic ? config.scenic : config.areas)
       .map(
         (i) =>
           '<button data-area="' +
           i +
           '" style="background-image:linear-gradient(transparent 25%,#071933d9),url(' +
-          asset('/view' + i + '.jpg') +
+          asset(config.root + 'view' + i + '.jpg') +
           ')">' +
           views[i][0] +
           '</button>',
@@ -829,7 +894,13 @@ async function start() {
     $('camera').title = scenic ? 'Back to map (Esc)' : 'Scenic views'
     $('camera').innerHTML = scenic ? svg.X : svg.Camera
     cards()
-    go(scenic ? 6 : previousArea)
+    go(scenic ? config.scenic[0] : previousArea)
+  }
+  $('brand').onclick = async () => {
+    const choice = await picker.choose()
+    if (!choice) return
+    if (choice.map !== config) picker.navigate(choice.id)
+    else if (choice.presets[0] !== area) go(choice.presets[0])
   }
   $('camera').onclick = switchCamera
   $('areas').onclick = (e) => {
@@ -863,6 +934,7 @@ async function start() {
       ? document.exitFullscreen()
       : document.documentElement.requestFullscreen()
   document.onkeydown = (e) => {
+    if (picker.dialog.open) return
     if (scenic) {
       if (e.key === 'Escape') switchCamera()
       return
@@ -876,11 +948,14 @@ async function start() {
       query.focus()
     }
   }
-  go(0)
+  go(initialView, true)
   $('loading').remove()
 }
 start().catch((e) => {
   console.error(e)
-  $('loading').textContent =
-    'Unable to load the 3D map. Check WebGL and reload.'
+  const loading = $('loading')
+  loading.innerHTML =
+    '<span>Could not load the 3D map. Check your connection and WebGL.</span><button>Retry</button><button>Choose a resort</button>'
+  loading.querySelector('button').onclick = () => location.reload()
+  loading.lastElementChild.onclick = () => picker.navigate('choose')
 })

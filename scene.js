@@ -1,10 +1,5 @@
-import {
-  mountain,
-  terrainGrid,
-  woodland,
-  elevations,
-  heightField,
-} from './mountain'
+import { mountain, terrainGrid, woodland } from './mountain'
+import { elevations, heightField } from './elevation'
 import { village } from './village'
 import { liftNetwork } from './lifts'
 import * as T from 'three'
@@ -24,93 +19,110 @@ const routeStyles = {
 const routeTypes = { Lifts: 'lift', Trails: 'trail', OffPiste: 'offPiste' }
 const clamp = (x, l, h) => Math.max(l, Math.min(h, x))
 const v = (...p) => new T.Vector3(...p)
-export const views = [
-  ['Åre by', 2320, 75, 5650, -0.17, 0.29],
-  ['Högzon', 2210, -1840, 3040, 0.54, 0.43],
-  ['Björnen', 5400, 1800, 4100, 0.34, 0.49],
-  ['Duved', -5070, 460, 4250, -0.34, 0.42],
-  ['Tegefjäll', -3180, 715, 3140, 0.34, 0.44],
-  ['Overview', -80, 310, 11400, 0, 0.81],
-  ['Åreskutan', 2680, -2020, 1580, 1.08, 0.31],
-  ['Åre torg', 2210, 1195, 245, -0.25, 0.33],
-  ['VM 8:an', 1298, 277, 56, 2.74, 0.44],
-  ['Gondolen', 1754, -1169, 65, 2.45, 0.29],
-  ['Kabinbanan', 2139, -278, 178, 1.86, 0.31],
-  ['Björnen', 6230, 2733, 134, -0.47, 0.34],
-]
 // The standalone file embeds assets by root key. On Pages the same files
 // live under the Vite base path, including URLs assembled at runtime.
 export const asset = (path) =>
   window.areAssets?.[path] ?? import.meta.env.BASE_URL + path.slice(1)
 
-export async function makeMap(canvas, onFrame, pick) {
+export async function makeMap(canvas, onFrame, pick, config, initialView) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8))
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(39, 1, 1.2, 75000)
-  const buffer = (url) => fetch(asset(url)).then((r) => r.arrayBuffer())
-  const [
-    outer,
-    dem,
-    texture,
-    trees,
-    { features, buildings, footprints, streets, pylons },
-    fine,
-  ] = await Promise.all([
-    buffer('/outer.bin').then((a) => new Uint16Array(a)),
-    buffer('/heights.bin').then((a) => new Uint16Array(a)),
-    new T.TextureLoader().loadAsync(asset('/winter.jpg')),
-    buffer('/trees.bin').then((a) => new Int16Array(a)),
-    fetch(asset('/are.json')).then((r) => r.json()),
-    buffer('/relief.bin').then(elevations),
-  ])
-  features.unshift(home)
-  const relief = 1.36
-  const height = heightField(dem, fine, relief)
+  const {
+    views,
+    relief,
+    datum,
+    bounds: [limitX, limitZ],
+  } = config
+  const path = (file) => asset(config.root + file)
+  async function get(file) {
+    const response = await fetch(path(file))
+    if (!response.ok) throw Error('Could not load ' + file)
+    return response
+  }
+  const buffer = (file) => get(file).then((r) => r.arrayBuffer())
+  const json = (file) => get(file).then((r) => r.json())
+  const image = async (file) => {
+    const texture = await new T.TextureLoader().loadAsync(path(file))
+    texture.colorSpace = T.SRGBColorSpace
+    texture.anisotropy = 4
+    return texture
+  }
+  const [outer, dem, texture, trees, data, fine, structures, detail, skyline] =
+    await Promise.all([
+      buffer('outer.bin').then((a) => new Uint16Array(a)),
+      buffer('heights.bin').then((a) => new Uint16Array(a)),
+      image('winter.jpg'),
+      buffer('trees.bin').then((a) => new Int16Array(a)),
+      json(config.features),
+      buffer('relief.bin').then((bytes) => elevations(bytes, config.fine)),
+      config.buildings && json(config.buildings),
+      config.detail && image(config.detail),
+      config.skyline && image(config.skyline),
+    ])
+  const { features, streets, pylons } = data
+  const { buildings, footprints } = structures || data
+  if (config.tour) features.unshift(home)
+  const height = heightField(dem, fine, config)
   const point = ([x, z], extra = 0) => v(x, height(x, z) + extra, z)
-  texture.colorSpace = T.SRGBColorSpace
-  texture.anisotropy = 4
   scene.fog = new T.Fog(0xbcd6f2, 3400, 13400)
   const mat = new T.MeshBasicMaterial({ map: texture })
   const surface = new T.Mesh(terrainGrid(height, 0, 0, 32), mat)
-  const moveTerrain = mountain(scene, texture, height, surface, streets)
+  const moveTerrain = mountain(
+    scene,
+    texture,
+    height,
+    surface,
+    streets,
+    detail,
+    config.fine,
+  )
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   // Lower-resolution Copernicus surface for the surrounding mountains.
-  const horizon = new T.PlaneGeometry(86016, 81920, 336, 320).rotateX(
+  const stride = config.horizonStride,
+    cols = 672 / stride + 1,
+    rows = 640 / stride + 1
+  const horizon = new T.PlaneGeometry(86016, 81920, cols - 1, rows - 1).rotateX(
     -Math.PI / 2,
   )
   const hp = horizon.attributes.position
   const ridges = [],
     indices = []
   for (let i = 0; i < hp.count; i++) {
-    const sample = Math.floor(i / 337) * 1346 + (i % 337) * 2
+    const sample = Math.floor(i / cols) * 673 * stride + (i % cols) * stride
     const h = outer[sample]
-    hp.setY(i, (h - 370) * relief - 45)
-    const l = clamp(0.32 + ((outer[sample + 1] || h) - h) * 0.006, 0, 1)
-    const shade = clamp(
-      0.22 + 0.55 * l + (h - 640) * 0.0006 + 0.08 * Math.sin(i * 42),
-      0.1,
-      1,
-    )
-    ridges.push(shade * 0.79, shade * 0.9, shade)
+    hp.setY(i, (h - datum) * relief - 45)
+    if (!skyline) {
+      const l = clamp(0.32 + ((outer[sample + 1] || h) - h) * 0.006, 0, 1)
+      const shade = clamp(
+        0.22 + 0.55 * l + (h - datum - 270) * 0.0006 + 0.08 * Math.sin(i * 42),
+        0.1,
+        1,
+      )
+      ridges.push(shade * 0.79, shade * 0.9, shade)
+    }
     if (
-      i % 337 !== 336 &&
-      i < 337 * 320 &&
+      i % cols !== cols - 1 &&
+      i < cols * (rows - 1) &&
       (Math.abs(hp.getX(i) + 64) > 14100 || Math.abs(hp.getZ(i) + 64) > 10000)
     ) {
-      indices.push(i, i + 337, i + 1, i + 1, i + 337, i + 338)
+      indices.push(i, i + cols, i + 1, i + 1, i + cols, i + cols + 1)
     }
   }
   horizon.setIndex(indices)
-  horizon.setAttribute('color', new T.Float32BufferAttribute(ridges, 3))
+  if (!skyline)
+    horizon.setAttribute('color', new T.Float32BufferAttribute(ridges, 3))
   const horizonMesh = new T.Mesh(
     horizon,
-    new T.MeshBasicMaterial({ vertexColors: true }),
+    new T.MeshBasicMaterial(
+      skyline ? { map: skyline } : { vertexColors: true },
+    ),
   )
   scene.add(horizonMesh)
   const houses = village({ buildings, footprints }, height)
-  const forest = woodland(trees, height)
+  const forest = woodland(trees, height, config.treeStride)
   const lifts = liftNetwork(scene, height, pylons)
   scene.add(houses, forest)
   let state = views[0].slice(1),
@@ -121,7 +133,12 @@ export async function makeMap(canvas, onFrame, pick) {
   scene.add(routes)
   for (const [index, f] of features.entries()) {
     if (f.cat === 'Slopes' || f.cat === 'OffPiste')
-      f.profiles = profiles(f.paths, (x, z) => height(x, z) / relief, relief)
+      f.profiles = profiles(
+        f.paths,
+        (x, z) => height(x, z) / relief,
+        relief,
+        datum,
+      )
     f.index = index
     f.lines = []
     const aerial =
@@ -154,19 +171,8 @@ export async function makeMap(canvas, onFrame, pick) {
       }
     }
     if (f.cat === 'Lifts' && f.lines.length) lifts.add(f)
-    f.elevation = Math.round((f.anchor.y - offset) / relief + 370)
-    f.zone =
-      f.anchor.x < -4200
-        ? 'Duved'
-        : f.anchor.x < -1750
-          ? 'Tegefjäll'
-          : f.anchor.x > 3800
-            ? 'Björnen'
-            : f.anchor.z < -950
-              ? 'Högzon'
-              : 'Åre by'
-    if (f.cat === 'Lifts')
-      f.zone = { H: 'Högzon', Å: 'Åre by', B: 'Björnen' }[f.ref[0]] || f.zone
+    f.elevation = Math.round((f.anchor.y - offset) / relief + datum)
+    f.zone ??= config.zone(f)
   }
   const source = {
     height: (x, z) => height(x, z) / relief,
@@ -177,9 +183,9 @@ export async function makeMap(canvas, onFrame, pick) {
     surface,
     relief,
   }
-  const itinerary = makeRoute(features, source.height)
+  const itinerary = config.tour ? makeRoute(features, source.height) : null
   const tourLine = { positions: [], ids: [] }
-  for (const s of itinerary.sections) {
+  for (const s of itinerary?.sections ?? []) {
     const pts = s.line.filter((p, i) => i % 5 === 0 || i === s.line.length - 1)
     for (let i = 1; i < pts.length; i++) {
       for (const p of [pts[i - 1], pts[i]])
@@ -337,9 +343,9 @@ export async function makeMap(canvas, onFrame, pick) {
       )
     const { x, z } = f.anchor
     fly([
-      clamp(x, -9600, 9600),
-      clamp(z, -6500, 6500),
-      clamp(f.length * 1.35, 830, 5300),
+      clamp(x, -limitX, limitX),
+      clamp(z, -limitZ, limitZ),
+      clamp(f.length * 1.35, f.cat === 'Dining' ? 310 : 830, 5300),
       -0.18,
       0.66,
     ])
@@ -357,7 +363,7 @@ export async function makeMap(canvas, onFrame, pick) {
   }
   window.addEventListener('resize', resize)
   resize()
-  preset(0, true)
+  preset(initialView, true)
   const ray = new T.Raycaster()
   function project(pos) {
     const p = pos.clone().project(camera)
@@ -420,11 +426,15 @@ export async function makeMap(canvas, onFrame, pick) {
       houses.userData.move(camera.position)
       camera.updateMatrixWorld()
       scene.fog.near = d * 0.76
-      scene.fog.far = d + 15700
-      for (const tile of forest.children)
-        tile.visible =
-          tile.boundingSphere.center.distanceTo(camera.position) <
-          Math.min(4100, d + 1450)
+      scene.fog.far = d + config.visibility
+      for (const tile of forest.children) {
+        const range = tile.boundingSphere.center.distanceTo(camera.position)
+        tile.visible = range < Math.min(4100, d + 1450)
+        if (tile.visible && config.treeStride === 3) {
+          const density = Math.min(1, (1350 / Math.max(1, range)) ** 2)
+          tile.count = 2 * Math.ceil((tile.instanceMatrix.count * density) / 2)
+        }
+      }
       for (const line of routes.children) {
         // Keep the gaps visible at both overview and close-up scale.
         if (line.userData.offPiste) {
@@ -493,7 +503,11 @@ export async function makeMap(canvas, onFrame, pick) {
   }
   function zoom(factor) {
     animation = null
-    state[2] = clamp(state[2] * factor, 34, Math.max(state[2], 15500))
+    state[2] = clamp(
+      state[2] * factor,
+      34,
+      Math.max(state[2], config.maxDistance),
+    )
     dirty = true
   }
   canvas.onwheel = (e) => {
@@ -534,13 +548,13 @@ export async function makeMap(canvas, onFrame, pick) {
         t = dy / Math.sin(state[4])
       state[0] = clamp(
         state[0] - s * (dx * Math.cos(a) + t * Math.sin(a)),
-        -9600,
-        9600,
+        -limitX,
+        limitX,
       )
       state[1] = clamp(
         state[1] - s * (t * Math.cos(a) - dx * Math.sin(a)),
-        -6500,
-        6500,
+        -limitZ,
+        limitZ,
       )
     }
     dirty = true

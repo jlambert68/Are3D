@@ -19,7 +19,11 @@ try {
   p.on('response', (r) => {
     if (!r.url().startsWith('http')) return
     const url = new URL(r.url())
-    if (!online || !url.href.startsWith(pageUrl.href) || !r.ok())
+    if (
+      !online ||
+      !url.href.startsWith(pageUrl.href) ||
+      (!r.ok() && r.status() !== 304)
+    )
       errors.push(`${r.status()} ${url.href}`)
     fetched.add(url.pathname)
   })
@@ -27,6 +31,17 @@ try {
     await p.context().setOffline(true)
     await p.goto(new URL('./Are3D.html', import.meta.url).href)
   } else await p.goto(server.resolvedUrls.local[0])
+  await p.waitForSelector('#resortPicker[open]')
+  assert.equal(await p.locator('[data-resort="flaine"]').isDisabled(), false)
+  assert(!fetched.has(pageUrl.pathname + 'heights.bin'))
+  const resorts = process.argv.includes('resorts')
+  if (resorts) {
+    await p.keyboard.press('Escape')
+    await p.screenshot({ path: '/tmp/resort-desktop.jpg', quality: 90 })
+    await p.setViewportSize({ width: 375, height: 750 })
+    await p.screenshot({ path: '/tmp/resort-mobile.jpg', quality: 90 })
+    await p.click('[data-resort="bjornen"]')
+  } else await p.click('[data-resort="are"]')
   await p.waitForSelector('#areas button')
   await p.waitForSelector('#labels button')
   if (online) {
@@ -43,7 +58,58 @@ try {
   }
   await p.screenshot({ path: '/tmp/map.jpg', quality: 94 })
   const scenic = process.argv[2] === 'scenic'
-  if (process.argv.includes('offpiste')) {
+  if (resorts) {
+    const current = () => p.locator('#areas .current').innerText()
+    assert.equal(await current(), 'Björnen')
+    await p.click('#brand')
+    assert.equal(
+      await p.locator('[aria-current=true]').getAttribute('data-resort'),
+      'bjornen',
+    )
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#resortPicker', { state: 'hidden' })
+    assert.equal(await current(), 'Björnen')
+    await p.click('#brand')
+    await p.click('[data-resort="duved"]')
+    await p.waitForSelector('[data-area="3"].current')
+    assert.equal(await current(), 'Duved')
+    await p.reload()
+    await p.waitForSelector('#areas button')
+    assert.equal(await current(), 'Duved')
+    assert(await p.locator('#resortPicker').isHidden())
+    await p.click('[data-area="4"]')
+    await p.click('#camera')
+    await p.reload()
+    await p.waitForSelector('#areas button')
+    assert.equal(await current(), 'Tegefjäll')
+    await p.click('#brand')
+    await p.screenshot({ path: '/tmp/resort-switch.jpg', quality: 90 })
+    await p.click('#closePicker')
+    assert.equal(await current(), 'Tegefjäll')
+    await p.evaluate(() =>
+      localStorage.setItem(
+        'are3d.lastResort',
+        JSON.stringify({ id: 'removed-resort', view: 0 }),
+      ),
+    )
+    await p.reload()
+    await p.waitForSelector('#resortPicker[open]')
+    await p.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new Error('Storage disabled')
+        },
+      })
+    })
+    await p.reload()
+    await p.click('[data-resort="are"]')
+    await p.waitForSelector('#areas button')
+    assert.equal(await current(), 'Åre by')
+    assert.deepEqual(errors, [])
+    console.log(
+      'Passed resort selection, switching, reload, stale data and blocked storage checks.',
+    )
+  } else if (process.argv.includes('offpiste')) {
     await p.click('#layers')
     const layer = p.getByRole('switch', { name: 'Off-piste routes' })
     assert.equal(await layer.getAttribute('aria-checked'), 'false')

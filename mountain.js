@@ -2,38 +2,6 @@ import * as T from 'three'
 import { randomSequence, texture, winterSky } from './tour-land'
 import { spruce } from './tour-props'
 
-export async function elevations(bytes) {
-  const stream = new Blob([bytes])
-    .stream()
-    .pipeThrough(new DecompressionStream('gzip'))
-  const grid = new Uint16Array(await new Response(stream).arrayBuffer())
-  if (grid.length !== 7681 * 4097) throw Error('Invalid resort elevation grid')
-  for (let row = 0; row < grid.length; row += 7681) {
-    for (let i = row + 1; i < row + 7681; i++) grid[i] += grid[i - 1]
-  }
-  return grid
-}
-
-export function heightField(parent, fine, relief) {
-  return (x, z) => {
-    const local = x >= -7168 && x < 8192 && z >= -4096 && z < 4096
-    const data = local ? fine : parent
-    const stride = local ? 7681 : 1793
-    const u = local
-      ? (x + 7168) / 2
-      : T.MathUtils.clamp(x / 16 + 896, 0, 1791.999)
-    const v = local
-      ? (z + 4096) / 2
-      : T.MathUtils.clamp(z / 16 + 640, 0, 1279.999)
-    const i = Math.floor(u) + Math.floor(v) * stride
-    const s = u - Math.floor(u),
-      t = v - Math.floor(v)
-    const a = data[i] * (1 - s) + data[i + 1] * s
-    const b = data[i + stride] * (1 - s) + data[i + stride + 1] * s
-    return ((a * (1 - t) + b * t) / (local ? 8 : 4) - 370) * relief
-  }
-}
-
 // A single continuous mesh shares edges across all resolutions. Snap rings to
 // the parent grid to keep features stationary when the camera moves.
 function axis(center, extent, step) {
@@ -136,7 +104,7 @@ function roadLayer(streets) {
   return { map, origin, draw }
 }
 
-function snowMaterial(map, roads) {
+function snowMaterial(map, roads, detail, grid) {
   const mat = new T.MeshLambertMaterial({ map })
   const rand = randomSequence(713)
   const grain = texture((c, w, h) => {
@@ -149,6 +117,19 @@ function snowMaterial(map, roads) {
   })
   grain.colorSpace = T.NoColorSpace
   mat.onBeforeCompile = (shader) => {
+    if (detail) {
+      shader.uniforms.bowl = { value: detail }
+      shader.uniforms.extent = {
+        value: new T.Vector4(
+          grid.left - grid.step / 2,
+          -grid.top + grid.step / 2,
+          (grid.width - 1) * grid.step,
+          (grid.rows - 1) * grid.step,
+        ),
+      }
+      shader.fragmentShader =
+        'uniform sampler2D bowl;uniform vec4 extent;\n' + shader.fragmentShader
+    }
     shader.uniforms.grain = { value: grain }
     shader.uniforms.roadMap = { value: roads.map }
     shader.uniforms.centerXZ = { value: roads.origin }
@@ -166,6 +147,15 @@ function snowMaterial(map, roads) {
           `
       #include <map_fragment>
       vec2 m = vMapUv * vec2(28672.,20480.);
+      ${
+        detail
+          ? `
+      vec2 local = (m-vec2(14338.,10238.)-extent.xy)/extent.zw+vec2(-.5,.5);
+      float fade=1.-smoothstep(.47,.50,max(abs(local.x),abs(local.y)));
+      diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(bowl,local+.5).rgb,fade);
+      `
+          : ''
+      }
       float frost = texture2D(grain, m / 36.).r - .5;
       float drift = texture2D(grain, m / vec2(2200.,420.)).r - .5;
       float grit = texture2D(grain, m / 225.).r - .5;
@@ -185,6 +175,20 @@ function snowMaterial(map, roads) {
       vec3 stone = vec3(.115,.125,.148)*(.96+1.35*mineral);
       diffuseColor.rgb=mix(diffuseColor.rgb,stone,alpine*vein*.78);
       diffuseColor.rgb+=alpine*cliff*smoothstep(.15,.38,-mineral)*vec3(.24,.28,.31);
+      ${
+        detail
+          ? `
+      // Bedding planes and small snow deposits on limestone ledges.
+      float layers = .64*terrain.x+.023*m.x+.015*m.y+grit*6.+drift*4.+ledge*10.;
+      float bedding = sin(layers)*(.75+.42*ledge)+.22*sin(1.7*layers+fissure);
+      float fineDetail = 1.-smoothstep(.85,3.14,fwidth(layers));
+      float strata = smoothstep(.44,.9,bedding + fissure);
+      float face = smoothstep(.26,.64,cliff+grit*.28);
+      diffuseColor.rgb *= 1. + face*(fineDetail*(.21*strata-.08)+.33*ledge-.06);
+      diffuseColor.rgb += face*fineDetail*vec3(.07,.08,.09)*smoothstep(.88,1.08,bedding+fissure*.36);
+      `
+          : ''
+      }
       float dark = 1. - smoothstep(.055,.4,diffuseColor.g);
       diffuseColor.rgb *= 1. + (.31 + dark*.55) * (frost + drift*.4 + grit*.65);
     `,
@@ -202,10 +206,13 @@ function snowMaterial(map, roads) {
   return mat
 }
 
-export function mountain(scene, map, height, surface, streets) {
+export function mountain(scene, map, height, surface, streets, detail, grid) {
   const roads = roadLayer(streets)
   const sky = winterSky()
-  const land = new T.Mesh(surface.geometry, snowMaterial(map, roads))
+  const land = new T.Mesh(
+    surface.geometry,
+    snowMaterial(map, roads, detail, grid),
+  )
   land.receiveShadow = true
   const sun = new T.DirectionalLight(0xffefd7, 2.7)
   const shadow = sun.shadow
@@ -255,7 +262,7 @@ export function mountain(scene, map, height, surface, streets) {
   }
 }
 
-export function woodland(trees, height) {
+export function woodland(trees, height, stride) {
   const forest = new T.Group()
   const { g, mat } = spruce()
   mat.alphaTest = 0.34
@@ -263,18 +270,30 @@ export function woodland(trees, height) {
   const matrix = new T.Matrix4(),
     rand = randomSequence(4371)
   const groups = new Map()
-  for (let i = 0; i < trees.length; i += 2) {
+  for (let i = 0; i < trees.length; i += stride) {
     const x = trees[i],
       z = trees[i + 1]
     const key = Math.floor(x / 384) + 100 * Math.floor(z / 384)
     if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push([x, z])
+    groups.get(key).push([x, z, stride === 3 ? trees[i + 2] : null])
   }
+  // Shuffling inside a tile keeps the visible subset evenly distributed
+  // as the camera moves away and the baked canopy takes over.
+  const shuffle = randomSequence(143)
   for (const group of groups.values()) {
+    if (stride === 3)
+      for (let i = group.length - 1; i > 0; i--) {
+        const j = Math.floor(shuffle() * (i + 1))
+        const tmp = group[i]
+        group[i] = group[j]
+        group[j] = tmp
+      }
     const mesh = new T.InstancedMesh(g, mat, group.length * 2)
-    for (const [i, [x, z]] of group.entries()) {
+    for (const [i, [x, z, canopy]] of group.entries()) {
       const y = height(x, z)
-      const h = (9 + rand() * 15) * T.MathUtils.clamp(1.42 - y / 1000, 0.4, 1)
+      const h = canopy
+        ? canopy + 1.6
+        : (9 + rand() * 15) * T.MathUtils.clamp(1.42 - y / 1000, 0.4, 1)
       const w = h * (0.41 + rand() * 0.23)
       const rotation = rand() * Math.PI
       const color = new T.Color().setScalar(0.56 + rand() * 0.58)
