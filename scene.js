@@ -3,7 +3,7 @@ import { elevations, heightField } from './elevation'
 import { village } from './village'
 import { liftNetwork } from './lifts'
 import * as T from 'three'
-import { home, makeRoute } from './tour-route'
+import { asset } from './resorts'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
@@ -19,12 +19,15 @@ const routeStyles = {
 const routeTypes = { Lifts: 'lift', Trails: 'trail', OffPiste: 'offPiste' }
 const clamp = (x, l, h) => Math.max(l, Math.min(h, x))
 const v = (...p) => new T.Vector3(...p)
-// The standalone file embeds assets by root key. On Pages the same files
-// live under the Vite base path, including URLs assembled at runtime.
-export const asset = (path) =>
-  window.areAssets?.[path] ?? import.meta.env.BASE_URL + path.slice(1)
-
-export async function makeMap(canvas, onFrame, pick, config, initialView) {
+export async function makeMap(
+  canvas,
+  onFrame,
+  pick,
+  config,
+  initialView,
+  tour,
+) {
+  const home = tour?.home
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8))
   const scene = new T.Scene(),
@@ -36,8 +39,13 @@ export async function makeMap(canvas, onFrame, pick, config, initialView) {
     bounds: [limitX, limitZ],
   } = config
   const path = (file) => asset(config.root + file)
+  function release(file) {
+    const url = window.areAssets?.[config.root + file]
+    if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
   async function get(file) {
     const response = await fetch(path(file))
+    release(file)
     if (!response.ok) throw Error('Could not load ' + file)
     return response
   }
@@ -45,30 +53,46 @@ export async function makeMap(canvas, onFrame, pick, config, initialView) {
   const json = (file) => get(file).then((r) => r.json())
   const image = async (file) => {
     const texture = await new T.TextureLoader().loadAsync(path(file))
+    release(file)
     texture.colorSpace = T.SRGBColorSpace
     texture.anisotropy = 4
     return texture
   }
-  const [outer, dem, texture, trees, data, fine, structures, detail, skyline] =
-    await Promise.all([
-      buffer('outer.bin').then((a) => new Uint16Array(a)),
-      buffer('heights.bin').then((a) => new Uint16Array(a)),
-      image('winter.jpg'),
-      buffer('trees.bin').then((a) => new Int16Array(a)),
-      json(config.features),
-      buffer('relief.bin').then((bytes) => elevations(bytes, config.fine)),
-      config.buildings && json(config.buildings),
-      config.detail && image(config.detail),
-      config.skyline && image(config.skyline),
-    ])
+  const [
+    outer,
+    dem,
+    texture,
+    trees,
+    data,
+    fine,
+    structures,
+    detail,
+    skyline,
+    offPiste,
+  ] = await Promise.all([
+    buffer('outer.bin').then((a) => new Uint16Array(a)),
+    buffer('heights.bin').then((a) => new Uint16Array(a)),
+    image('winter.jpg'),
+    buffer('trees.bin').then((a) => new Int16Array(a)),
+    json(config.features),
+    buffer('relief.bin').then((bytes) => elevations(bytes, config.fine)),
+    config.buildings && json(config.buildings),
+    config.detail && image(config.detail),
+    config.skyline && image(config.skyline),
+    config.offPiste && json(config.offPiste),
+  ])
   const { features, streets, pylons } = data
   const { buildings, footprints } = structures || data
+  if (offPiste) features.push(...offPiste.features)
   if (config.tour) features.unshift(home)
   const height = heightField(dem, fine, config)
   const point = ([x, z], extra = 0) => v(x, height(x, z) + extra, z)
   scene.fog = new T.Fog(0xbcd6f2, 3400, 13400)
   const mat = new T.MeshBasicMaterial({ map: texture })
-  const surface = new T.Mesh(terrainGrid(height, 0, 0, 32), mat)
+  const surface = new T.Mesh(
+    config.tour ? terrainGrid(height, 0, 0, 32) : new T.BufferGeometry(),
+    mat,
+  )
   const moveTerrain = mountain(
     scene,
     texture,
@@ -87,6 +111,7 @@ export async function makeMap(canvas, onFrame, pick, config, initialView) {
   const horizon = new T.PlaneGeometry(86016, 81920, cols - 1, rows - 1).rotateX(
     -Math.PI / 2,
   )
+  horizon.deleteAttribute('normal')
   const hp = horizon.attributes.position
   const ridges = [],
     indices = []
@@ -183,7 +208,7 @@ export async function makeMap(canvas, onFrame, pick, config, initialView) {
     surface,
     relief,
   }
-  const itinerary = config.tour ? makeRoute(features, source.height) : null
+  const itinerary = tour ? tour.makeRoute(features, source.height) : null
   const tourLine = { positions: [], ids: [] }
   for (const s of itinerary?.sections ?? []) {
     const pts = s.line.filter((p, i) => i % 5 === 0 || i === s.line.length - 1)
@@ -232,7 +257,7 @@ export async function makeMap(canvas, onFrame, pick, config, initialView) {
       batch.positions.push(...f.lines)
       for (let i = 0; i < f.lines.length; i += 6) batch.ids.push(f.index)
     }
-    if (chosen === home) batches.active = tourLine
+    if (home && chosen === home) batches.active = tourLine
     for (const [key, batch] of Object.entries(batches)) {
       const active = key === 'active'
       const offPiste =
@@ -427,14 +452,7 @@ export async function makeMap(canvas, onFrame, pick, config, initialView) {
       camera.updateMatrixWorld()
       scene.fog.near = d * 0.76
       scene.fog.far = d + config.visibility
-      for (const tile of forest.children) {
-        const range = tile.boundingSphere.center.distanceTo(camera.position)
-        tile.visible = range < Math.min(4100, d + 1450)
-        if (tile.visible && config.treeStride === 3) {
-          const density = Math.min(1, (1350 / Math.max(1, range)) ** 2)
-          tile.count = 2 * Math.ceil((tile.instanceMatrix.count * density) / 2)
-        }
-      }
+      forest.userData.move(camera, d)
       for (const line of routes.children) {
         // Keep the gaps visible at both overview and close-up scale.
         if (line.userData.offPiste) {

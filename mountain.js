@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { randomSequence, texture, winterSky } from './tour-land'
-import { spruce } from './tour-props'
+import { randomSequence, texture, winterSky, spruce } from './scenery'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // A single continuous mesh shares edges across all resolutions. Snap rings to
 // the parent grid to keep features stationary when the camera moves.
@@ -267,46 +267,96 @@ export function woodland(trees, height, stride) {
   const { g, mat } = spruce()
   mat.alphaTest = 0.34
   mat.map.anisotropy = 1
+  // One transform per tree. Both perpendicular textured planes share it.
+  const crown = mergeGeometries([g, g.clone().rotateY(Math.PI / 2)])
   const matrix = new T.Matrix4(),
-    rand = randomSequence(4371)
-  const groups = new Map()
+    size = new T.Vector3(),
+    color = new T.Color()
+  const tiles = new Map()
   for (let i = 0; i < trees.length; i += stride) {
-    const x = trees[i],
-      z = trees[i + 1]
-    const key = Math.floor(x / 384) + 100 * Math.floor(z / 384)
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push([x, z, stride === 3 ? trees[i + 2] : null])
+    const col = Math.floor(trees[i] / 384),
+      row = Math.floor(trees[i + 1] / 384)
+    const key = col + row * 100
+    if (!tiles.has(key)) {
+      const x = col * 384 + 192,
+        z = row * 384 + 192
+      tiles.set(key, { indices: [], center: new T.Vector3(x, height(x, z), z) })
+    }
+    tiles.get(key).indices.push(i)
   }
-  // Shuffling inside a tile keeps the visible subset evenly distributed
-  // as the camera moves away and the baked canopy takes over.
-  const shuffle = randomSequence(143)
-  for (const group of groups.values()) {
-    if (stride === 3)
-      for (let i = group.length - 1; i > 0; i--) {
+  for (const [key, tile] of tiles) {
+    const indices = Uint32Array.from(tile.indices)
+    if (stride === 3) {
+      const shuffle = randomSequence(143 + key)
+      for (let i = indices.length - 1; i > 0; i--) {
         const j = Math.floor(shuffle() * (i + 1))
-        const tmp = group[i]
-        group[i] = group[j]
-        group[j] = tmp
+        const tmp = indices[i]
+        indices[i] = indices[j]
+        indices[j] = tmp
       }
-    const mesh = new T.InstancedMesh(g, mat, group.length * 2)
-    for (const [i, [x, z, canopy]] of group.entries()) {
-      const y = height(x, z)
-      const h = canopy
-        ? canopy + 1.6
-        : (9 + rand() * 15) * T.MathUtils.clamp(1.42 - y / 1000, 0.4, 1)
+    }
+    tile.indices = indices
+  }
+  function plant(key, indices) {
+    const mesh = new T.InstancedMesh(crown, mat, indices.length)
+    // Stable per tile, even after eviction or a different approach direction.
+    const rand = randomSequence(4371 + key)
+    for (let i = 0; i < indices.length; i++) {
+      const n = indices[i],
+        x = trees[n],
+        z = trees[n + 1],
+        y = height(x, z)
+      const h =
+        stride === 3
+          ? trees[n + 2] + 1.6
+          : (9 + rand() * 15) * T.MathUtils.clamp(1.42 - y / 1000, 0.4, 1)
       const w = h * (0.41 + rand() * 0.23)
-      const rotation = rand() * Math.PI
-      const color = new T.Color().setScalar(0.56 + rand() * 0.58)
-      for (let j = 0; j < 2; j++) {
-        matrix.makeRotationY(rotation + (j * Math.PI) / 2)
-        matrix.scale(new T.Vector3(w, h, w)).setPosition(x, y - 1.6, z)
-        mesh.setMatrixAt(i * 2 + j, matrix)
-        mesh.setColorAt(i * 2 + j, color)
-      }
+      matrix
+        .makeRotationY(rand() * Math.PI)
+        .scale(size.set(w, h, w))
+        .setPosition(x, y - 1.6, z)
+      mesh.setMatrixAt(i, matrix)
+      mesh.setColorAt(i, color.setScalar(0.56 + rand() * 0.58))
     }
     mesh.computeBoundingSphere()
     mesh.castShadow = true
     forest.add(mesh)
+    return mesh
+  }
+  const frustum = new T.Frustum()
+  const sphere = new T.Sphere(new T.Vector3(), 390)
+  forest.userData.move = (camera, d) => {
+    frustum.setFromProjectionMatrix(
+      matrix.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    )
+    const limit = Math.min(4100, d + 1450)
+    for (const [key, tile] of tiles) {
+      const range = tile.center.distanceTo(camera.position)
+      // A wider eviction margin avoids rebuilding tiles during small pans.
+      sphere.center.copy(tile.center)
+      sphere.radius = tile.mesh ? 580 : 390
+      if (
+        !forest.visible ||
+        range > limit + (tile.mesh ? 300 : 0) ||
+        !frustum.intersectsSphere(sphere)
+      ) {
+        if (tile.mesh) {
+          forest.remove(tile.mesh)
+          tile.mesh.dispose()
+          tile.mesh = null
+        }
+        continue
+      }
+      const mesh = (tile.mesh ??= plant(key, tile.indices))
+      mesh.visible = range < limit
+      if (stride === 3)
+        mesh.count = Math.ceil(
+          tile.indices.length * Math.min(1, (1350 / Math.max(1, range)) ** 2),
+        )
+    }
   }
   return forest
 }

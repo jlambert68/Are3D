@@ -769,6 +769,24 @@ body.scenic :is(header, #filters, #labels, #tourLaunch, #panel) {
   background: #9c1056;
   outline: 1.5px solid white;
 }
+.pin.OffPiste:is(.left-tag, .right-tag)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 2px;
+  background: #9c1056;
+  box-shadow: 0 0 0 1px white;
+}
+.left-tag::after {
+  left: 100%;
+}
+.right-tag::after {
+  right: 100%;
+}
+body:has(#brand[data-country='France']):has(#panel.off-list) #areas {
+  display: none;
+}
 .off-note {
   padding: 8px 10px;
   background: #fff1f6;
@@ -779,6 +797,10 @@ body.scenic :is(header, #filters, #labels, #tourLaunch, #panel) {
 }
 .off-list .off-note {
   margin: 0 18px 6px;
+}
+.off-note a {
+  color: inherit;
+  font-weight: 600;
 }
 .off-note::before {
   content: '';

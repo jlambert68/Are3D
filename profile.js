@@ -138,7 +138,9 @@ export function mountProfile(f, partIndex, onPoint, onPart) {
     plot.setAttribute('aria-valuemax', part.samples.length - 1)
     const baseline = Math.min(60, Math.round(part.length))
     plot.closest('.profile').querySelector('.profile-note').textContent = en
-      ? `Local slope estimated over ${baseline} m. Colors show steepness independently of the piste grade.`
+      ? f.cat === 'OffPiste'
+        ? `Slope estimated over ${baseline} m along a rough line. Short drops may be missed. Colors do not indicate avalanche risk.`
+        : `Local slope estimated over ${baseline} m. Colors show steepness independently of the piste grade.`
       : f.cat === 'OffPiste'
         ? `Färgerna visar uppskattad lutning längs rutten över ca ${baseline} m. De anger inte lavinfara.`
         : 'Uppskattad lutning längs pisten över ca ' +

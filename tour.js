@@ -153,6 +153,7 @@ export function installTour(map, clearMap, showHome) {
   function seek(d) {
     // Range inputs can round the maximum a fraction of a millimetre down.
     position = d >= total - 0.001 ? total : clamp(d, 0, total)
+    $('seek').value = position
     last = 0
     dirty = true
     if (position === total || !playing) play(false)

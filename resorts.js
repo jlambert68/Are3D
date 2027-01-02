@@ -1,29 +1,31 @@
-import { are, flaine } from './maps'
+// Only thumbnails and names are needed before the user chooses a resort.
+export const asset = (path) =>
+  window.areAssets?.[path] ?? import.meta.env.BASE_URL + path.slice(1)
 const catalog = [
   {
     id: 'are',
-    map: are,
+    region: 'are',
     name: 'Åre',
     location: 'Åre valley · Sweden',
     presets: [0, 1],
   },
   {
     id: 'bjornen',
-    map: are,
+    region: 'are',
     name: 'Björnen',
     location: 'Åre valley · Sweden',
     presets: [2],
   },
   {
     id: 'duved',
-    map: are,
+    region: 'are',
     name: 'Duved & Tegefjäll',
     location: 'Åre valley · Sweden',
     presets: [3, 4],
   },
   {
     id: 'flaine',
-    map: flaine,
+    region: 'flaine',
     name: 'Flaine',
     location: 'Grand Massif · France',
     presets: [0, 1, 2, 3, 4, 12, 13, 14],
@@ -48,11 +50,12 @@ export function writePreference(key, value) {
 
 const lastResort = 'are3d.lastResort'
 
-export function createResortPicker(asset, svg) {
+export function createResortPicker(svg) {
   const resorts = catalog.filter(
-    ({ map }) =>
-      !window.areAssets ||
-      Object.hasOwn(window.areAssets, map.root + map.features),
+    ({ region }) =>
+      !window.offlineRegion ||
+      window.offlineRegion === 'both' ||
+      window.offlineRegion === region,
   )
   const dialog = document.getElementById('resortPicker')
   const brand = document.getElementById('brand')
@@ -66,9 +69,11 @@ export function createResortPicker(asset, svg) {
     }
     dialog.returnValue = ''
     list.innerHTML = resorts
-      .map(({ id, name, location, presets, map }) => {
+      .map(({ id, name, location, presets, region }) => {
         const active = id === current?.id
-        const src = asset(map.root + 'view' + presets[0] + '.jpg')
+        const src = asset(
+          (region === 'are' ? '/' : '/flaine/') + 'view' + presets[0] + '.jpg',
+        )
         return `<button value="${id}" data-resort="${id}" aria-current="${active}">
           <img alt="" src="${src}"><span>${name}<small>${location}</small></span>
           ${active ? svg.Check : svg.ChevronRight}
@@ -115,12 +120,12 @@ export function createResortPicker(asset, svg) {
   }
   function remember(map, view) {
     const resort = resorts.find(
-      (r) => r.map === map && r.presets.includes(view),
+      (r) => r.region === map.id && r.presets.includes(view),
     )
     if (!resort) return
     current = resort
     const label =
-      view === 0 || map === flaine ? resort.name : map.views[view][0]
+      view === 0 || map.id === 'flaine' ? resort.name : map.views[view][0]
     brand.querySelector('strong').textContent = label
     brand.querySelector('small').innerHTML =
       '<i></i>' + map.country.toUpperCase()

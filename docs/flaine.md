@@ -8,7 +8,7 @@ Choose **Flaine** from the resort menu. Use the bottom cards for the village, sk
 
 ![Gondola carriers and steel support on the DMC](flaine-lift.jpg)
 
-## Coverage on 1 January 2027
+## Piste and lift coverage on 1 January 2027
 
 The scope is the five sectors of Flaine listed by [Grand Massif](https://www.grand-massif.com/infos-ouverture-pistes/), including the Vernant and Gers bowls and the Cascades descent to Sixt. Other Grand Massif resorts have their own inventories and are outside this release. The [2026–27 piste map](https://www.grand-massif.com/content/uploads/2026/11/Grand_Massif_Plan_Pistes.pdf) served as a visual reference. The scene uses a dated snapshot without live operations or snow reports. Use the [official map](https://www.flaine.com/en/piste-map/) and local signs when skiing.
 
@@ -16,6 +16,7 @@ The scope is the five sectors of Flaine listed by [Grand Massif](https://www.gra
 | --- | --- |
 | Slopes | 65 entries across five sectors. 63 profiles with 71 individual lines, plus two fun zones marked by area |
 | Lifts | 23 mapped alignments with 9 chairlifts, 3 gondola lines including the open Télébenne, 8 surface lifts and 3 covered conveyors |
+| Off-piste | 12 approximate sections from 10 Camptocamp guidebook records, added 2 January 2027 |
 | Trails & links | 7 ski touring routes and 4 Nordic trails, each represented by an area pin |
 | Restaurants | 52 venues including bars and cafés. All 25 entries in the winter dining guide are linked from their cards |
 | Other places | 20 lodging entries, 19 shops, 13 services and 16 peaks |
@@ -32,11 +33,40 @@ Search accepts unaccented names and aliases such as `Mephisto`, `DMC` and `Sixt`
 
 - **Les Cascades** has 10.65 km of horizontal centerline in the extract, from about 2,381 m down to 774 m. This measurement excludes the onward journey from Sixt. Distances reflect OpenStreetMap geometry and can differ from advertised ski distances.
 - **Diablotin, Calcite and Diable** share a single source line. The split between their names uses nearby junctions. **Azurite** includes an unnamed continuation. The four cards flag those assignments as approximate. Separate branches remain distinct. The shorter parallel approach at Sixt is excluded.
-- **Funny Slope and Quartz Park** use [fun zone](https://www.flaine.com/en/freeride-fun-zones/) area markers. [Touring trailheads and conveyors](https://www.flaine.com/wp-content/uploads/2024/06/FLAINE-DP-2024-2025_FR_mailing.pdf#page=7) and the [Nordic ski area](https://www.siflaine.com/Domaine-nordique) informed the remaining area pins. Some share a starting area. No profiles are inferred from pins. This release adds no French off-piste or FPV routes.
+- **Funny Slope and Quartz Park** use [fun zone](https://www.flaine.com/en/freeride-fun-zones/) area markers. [Touring trailheads and conveyors](https://www.flaine.com/wp-content/uploads/2024/06/FLAINE-DP-2024-2025_FR_mailing.pdf#page=7) and the [Nordic ski area](https://www.siflaine.com/Domaine-nordique) informed the remaining area pins. Some share a starting area. No profiles are inferred from pins.
 - **Dining** combines the [Flaine directory](https://www.flaine.com/commerces-services/bars-restaurants/?season=winter), OpenStreetMap, the [village directory](https://www.flaine.com/wp-content/uploads/2025/10/Flaine-plan-station_2025-26.pdf#page=2) and [opening week information](https://www.flaine.com/ouverture-grand-massif-2026-premieres-descentes-bons-plans/). The [directory register](../scripts/flaine/dining.tsv) includes two additional summer listings, labeled in the app. La Cascade and Les Covagnes are aliases for nearly coincident points at Le Lapiaz and La Joyeuse. Six venues have approximate district pins. Other businesses may have moved or closed. The summer Refuge de Platé marker sits 18 m beyond the fine grid on the regional terrain.
 - **Lift models** use OpenStreetMap lines, known tower positions and chair capacity where available. Intermediate supports, station interiors, cable heights, seats and carriers are estimated. The generator samples both sides of the cable path every 3 m or less and raises supports where needed. These are visual models without engineering or navigation accuracy.
 
-### Control points
+## Off-piste layer added 2 January 2027
+
+Select **Layers → Off-piste routes** to show the dashed magenta overlay. Open the list from **More** to frame all 12 sections and filter by area. Search also finds them while the overlay is hidden. Mobile labels are shortened to leave more of the terrain visible. Select any line for its full name, estimated slope profile, sources and bookmark.
+
+![Twelve approximate off-piste descent sections in Flaine](flaine-offpiste.jpg)
+
+The [Gers filter](flaine-gers.jpg) includes Véret NE and two excerpts from Tête Pelouse. The source describes returning along the approach. Those excerpts reverse the corresponding vertices and leave a gap across marked terrain. The [Désert de Platé filter](flaine-plate.jpg) shows four sections. Search for `Desert de Plate` to also find the descent from Lindars, which is listed under its starting area.
+
+These are **approximate sections of ski tours**. The map omits approaches, onward travel and return climbs. Some sections end in remote terrain. No lift access or safe exit is implied. The source lines can be sparse, and sampling terrain between vertices can miss short drops or cross obstacles. The colors describe terrain slope only. **Do not use the overlay for navigation.** Consult the [Météo-France avalanche bulletins](https://meteofrance.com/meteo-montagne/alpes-du-nord/risques-avalanche) and a [local professional](https://www.flaine.com/freeride-zones-ludiques/).
+
+| Camptocamp guidebook record | Section shown | Approximate mapped length | Estimated drop |
+| --- | --- | ---: | ---: |
+| [Tête Pelouse](https://www.camptocamp.org/routes/48191) | Versant nord | 0.45 km | 128 m |
+| [Tête Pelouse](https://www.camptocamp.org/routes/48191) | Combe de Gers · Lac de Gers | 3.33 km | 650 m |
+| [Traversée du Désert de Platé](https://www.camptocamp.org/routes/48526) | Col du Colonney · Chalets de Platé | 1.77 km | 327 m |
+| [Traversée du Désert de Platé](https://www.camptocamp.org/routes/48526) | Col de la Portette · Versant NE | 0.55 km | 118 m |
+| [Tête à l’Âne](https://www.camptocamp.org/routes/47921) | Châteaux de Cran · Versant est | 3.03 km | 438 m |
+| [Le Sautet](https://www.camptocamp.org/routes/341096) | Grandes Platières · Refuge de Platé | 2.59 km | 437 m |
+| [Couloir Central](https://www.camptocamp.org/routes/48768/fr) | Aup de Véran, upper descent | 1.13 km | 417 m |
+| [Couloir à Paulo](https://www.camptocamp.org/routes/50396/fr) | NW couloir, starting at the shoulder | 1.04 km | 435 m |
+| [Tête de Véret](https://www.camptocamp.org/routes/53084/fr) | NE couloir up to the next climb in the source line | 0.58 km | 302 m |
+| [Combe de Monthieu](https://www.camptocamp.org/routes/46923/fr) | First descent from Tête du Colonney | 1.73 km | 407 m |
+| [Tête des Lindars](https://www.camptocamp.org/routes/48183/fr) | Short northern summit section | 0.63 km | 97 m |
+| [Lindars to Refuge de Platé](https://www.camptocamp.org/routes/49626/fr) | First descent of the loop, ending near the refuge | 2.04 km | 523 m |
+
+The [separate overlay](../public/flaine/offpiste.json) is adapted from Camptocamp.org contributors and distributed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Each entry records its contributor history, source geometry revision and inclusive vertex range. The [importer](../scripts/flaine/offpiste.py) selects those ranges and reprojects EPSG 3857 coordinates into the map’s Lambert-93 frame. It stops for review if a source geometry revision changes. Length is horizontal distance. Drop uses the terrain model, including the coarser regional grid near the southern edge of the Platé area.
+
+[Flaine lists Jais and Onyx as marked, ungroomed pistes](https://www.flaine.com/freeride-zones-ludiques/). They remain under **Slopes**. The western Véret line in [the Vernant loop](https://www.camptocamp.org/routes/49613/fr) runs close to the mapped piste and was excluded to avoid suggesting a distinct corridor.
+
+## Control points
 
 - The ground sampler gives **1,601 m** and **2,473 m** at the two mapped Grandes Platières stations. The mapped summit nearby samples at **2,479 m**. The operator’s panoramic map uses a rounded 2,500 m label. The [Flaine walking guide](https://www.flaine.com/randonnee-pedestre/itineraires-randonnee-flaine/) describes the high point at 2,477 m. The model preserves sampled terrain elevations.
 - Serpentine’s main mapped line starts about 60 m from the upper lift station. Its 4.74 km traverse descends from approximately 2,479 m to 1,680 m. The other two segments remain separate. The line ends above the village. No connection to the lower station was invented.
@@ -51,32 +81,34 @@ Search accepts unaccented names and aliases such as `Mephisto`, `DMC` and `Sixt`
 
 ## Packages and verification
 
-The production web build runs under `/Are3D/`. It fetches detailed assets for the selected region. Picker thumbnails are shared. Switching between regions releases the previous scene by loading a new document. Each map retains separate bookmarks. The viewer remembers a new region after successful initialization. A failed transfer offers retry and the picker.
+The production web build runs under `/Are3D/`. The picker loads shared thumbnails. Choosing a region or reopening a remembered selection loads the 3D engine and that region’s code and assets. Only Åre loads the first-person tour. Switching regions starts a new document so the browser can release the previous scene. Each map retains separate bookmarks. A failed transfer offers retry and the picker.
 
-`npm run portable` generates the combined `Are3D.html` (91.3 MB) and two local regional exports in the ignored `offline/` directory, `Flaine3D.html` (43.7 MB) and `Are3D.html` (49.3 MB). Each regional file offers only its embedded destinations. Open them directly in a modern WebGL 2 browser. External guide links require connectivity.
+`npm run portable` creates two offline formats for WebGL 2 browsers. External guide links require connectivity.
 
-### Local comparison
+- **Resort picker** — copy `Are3D.html` (1.2 MB) and its sibling `regions/` folder together. The launcher loads only `regions/are.js` (48.4 MB) or `regions/flaine.js` (42.9 MB) when selected.
+- **One region** — copy either `offline/Flaine3D.html` (43.9 MB) or `offline/Are3D.html` (49.6 MB) by itself. Each file offers only its embedded destinations. These exports are ignored by Git.
 
-One local Chrome run with SwiftShader software rendering, a fresh context per map and a local Vite preview. Time starts at resort selection and ends two animation frames after the first labels. The frame rate covers 12 alternating wheel inputs. The memory column is the highest sampled JavaScript heap size during initialization and zoom. This excludes GPU and native allocations and can vary with garbage collection.
+### Local memory comparison
 
-| Viewport | Map | Load | Frames/s | Sampled JS heap |
-| --- | --- | ---: | ---: | ---: |
-| Desktop 1140 × 770 | Åre | 3.58 s | 1.64 | 345 MiB |
-| Desktop 1140 × 770 | Flaine | 2.92 s | 1.49 | 190 MiB |
-| Emulated phone 390 × 810 | Åre | 3.24 s | 3.46 | 348 MiB |
-| Emulated phone 390 × 810 | Flaine | 2.64 s | 2.67 | 276 MiB |
+Chrome with SwiftShader at 800 × 580, comparing the original viewer and the split build. The measurement combines JavaScript heap in use and backing storage, including typed arrays, after garbage collection shortly after labels appear. The new viewer builds 3D trees in nearby visible tiles, shares a transform between both planes of each tree and discards distant tiles. These savings are for the selected scene. The web build already fetched only the selected terrain before the change.
 
-Frame rates were low on this software renderer. Flaine loaded faster and rendered fewer frames per second in both comparisons. Physical phone performance and hardware GPU memory remain unmeasured.
+| Scene | Web before | Web after | Offline before | Offline after |
+| --- | ---: | ---: | ---: | ---: |
+| Flaine | 178 MiB | 134 MiB | 178 MiB | 135 MiB |
+| Åre | 294 MiB | 249 MiB | 294 MiB | 250 MiB |
+
+Run `node test-loading.mjs` after packaging to check requests and sample current memory. Figures vary with browser and camera position. GPU memory, native allocations, peak usage and physical phone performance are unmeasured.
 
 ## Rebuild and verify
 
-The committed assets work without Python or external services. To rebuild with Python, install NumPy, SciPy, Pillow, Shapely, Requests and the GDAL Python bindings. Run from the repository root.
+The included assets work without Python or external services. To rebuild with Python, install NumPy, SciPy, Pillow, Shapely, Requests and the GDAL Python bindings. Run from the repository root.
 
 ```sh
 python3 scripts/flaine/download.py
 python3 scripts/flaine/model.py
 python3 scripts/flaine/terrain.py
 python3 scripts/flaine/audit.py
+python3 scripts/flaine/offpiste.py
 npm run build
 node test-flaine.mjs capture
 npm run portable
@@ -84,6 +116,7 @@ node test-flaine.mjs
 node test-flaine.mjs offline
 node test-flaine-data.mjs
 node test-regional.mjs
+node test-loading.mjs
 node test-touch.mjs flaine
 node test-touch.mjs
 node test.mjs resorts

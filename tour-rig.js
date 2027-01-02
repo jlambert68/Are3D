@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { texture } from './tour-land'
+import { texture } from './scenery'
 const vec = (...a) => new T.Vector3(...a)
 const PI = Math.PI
 export function makeRig() {

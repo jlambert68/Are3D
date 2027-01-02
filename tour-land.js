@@ -1,24 +1,7 @@
+import { texture, randomSequence, winterSky } from './scenery'
 import * as T from 'three'
 import { clamp, smooth } from './tour-route'
 const { sin, cos, PI } = Math
-export function texture(draw, w = 512, h = w) {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  draw(c.getContext('2d'), w, h)
-  const t = new T.CanvasTexture(c)
-  t.colorSpace = T.SRGBColorSpace
-  t.wrapS = t.wrapT = T.RepeatWrapping
-  t.anisotropy = 4
-  return t
-}
-export function randomSequence(seed) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
-
 function snow() {
   const rand = randomSequence(771)
   const map = texture((ctx, w, h) => {
@@ -202,31 +185,4 @@ export function landscape(world, route, source) {
   }
   sun.shadow.autoUpdate = false
   return { move, nearest, field }
-}
-
-export function winterSky() {
-  const sky = new T.Mesh(
-    new T.SphereGeometry(29000, 40, 26),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      vertexShader:
-        'varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 dir;
-  float hash(vec2 p){return fract(sin(dot(mod(p,1000.),vec2(23.62,74.48)))*2357.5);}
-  float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
-  void main(){
-   vec3 d=normalize(dir);float h=max(d.y,0.);
-   vec3 col=mix(vec3(.76,.86,.97),vec3(.11,.38,.72),pow(min(1.,h*1.6),.54));
-   vec2 p=d.xz/(h+.04)*vec2(1.3,3.8);
-   float c=noise(p)*.5+noise(p*2.7)*.28+noise(p*5.2)*.14+noise(p*11.)*.08;
-   col=mix(col,vec3(.99),smoothstep(.48,.79,c)*.65*smoothstep(.02,.18,h));
-   float sun=max(0.,dot(d,normalize(vec3(-.72,.52,-.4))));
-   col+=vec3(1.,.88,.64)*(.17*pow(sun,9.)+.52*pow(sun,200.)+pow(sun,2400.));
-   gl_FragColor=vec4(col,1.);
-  }`,
-    }),
-  )
-  sky.renderOrder = -2
-  return sky
 }

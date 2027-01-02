@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { texture, randomSequence } from './tour-land'
+import { texture, randomSequence } from './scenery'
 
 // Four timber finishes. Each row repeats after four bays, one storey high.
 function timber() {

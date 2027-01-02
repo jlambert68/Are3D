@@ -1,4 +1,4 @@
-import { flaine } from './maps.js'
+import { flaine } from './flaine.js'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
@@ -85,6 +85,10 @@ try {
     const { features } = JSON.parse(
       readFileSync('public/flaine/features.json', 'utf8'),
     )
+    const overlay = JSON.parse(
+      readFileSync('public/flaine/offpiste.json', 'utf8'),
+    )
+    features.push(...overlay.features)
     const missing = await p.evaluate(
       (names) => {
         const input = document.querySelector('#query')
@@ -136,6 +140,56 @@ try {
         )
       }
     }
+    await p.click('#layers')
+    const offSwitch = p.locator('[data-switch="OffPiste"]')
+    assert.equal(await offSwitch.getAttribute('aria-checked'), 'false')
+    await offSwitch.click()
+    assert.equal(await offSwitch.getAttribute('aria-checked'), 'true')
+    await p.click('[data-cat="OffPiste"]')
+    assert.equal(await rows.count(), 12)
+    await p.waitForSelector('#labels .OffPiste')
+    await p.waitForTimeout(1200)
+    await p.screenshot({ path: '/tmp/flaine-offpiste.jpg', quality: 90 })
+    for (const [zone, count, key] of [
+      ['Gers', 3, 'gers'],
+      ['Désert de Platé', 4, 'plate'],
+    ]) {
+      await p.selectOption('#zone', zone)
+      assert.equal(await rows.count(), count)
+      await p.waitForTimeout(1250)
+      await p.screenshot({ path: '/tmp/flaine-' + key + '.jpg', quality: 90 })
+    }
+    await p.selectOption('#zone', 'Aup de Véran')
+    assert.equal(await rows.count(), 2)
+    for (const term of ['freeride', 'hors-piste', 'offpist']) {
+      await p.fill('#query', term)
+      assert.equal(await rows.count(), 12)
+    }
+    for (const [name, drop] of [
+      ['lac de gers', 650],
+      ['chateaux de cran', 438],
+    ]) {
+      await p.fill('#query', name)
+      await rows.filter({ hasText: 'Off-piste' }).first().click()
+      await p.waitForSelector('#profile-marker')
+      assert.equal(await p.locator('#drop').innerText(), drop + ' m')
+    }
+    await p.fill('#query', 'couloir a paulo')
+    await rows.first().click()
+    await p.waitForSelector('#profile-marker')
+    assert.match(
+      await p.locator('#panel').innerText(),
+      /Do not use for navigation/,
+    )
+    assert.equal(
+      await p.locator('.route-source a').first().getAttribute('href'),
+      'https://www.camptocamp.org/routes/50396/fr',
+    )
+    assert.equal(await p.locator('.off-note a').count(), 1)
+    assert.match(await p.locator('#drop').innerText(), /435 m/)
+    await p.click('[data-action="save"]')
+    await p.click('#saved')
+    assert.match(await p.locator('#panel').innerText(), /Paulo/)
     for (const [query, title, detail] of [
       ['DMC', 'Grandes Platières', 'Mapped length'],
       ['La Cascade', 'Le Lapiaz', 'Flaine dining guide'],

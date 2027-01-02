@@ -1,6 +1,6 @@
 # Åre 3D
 
-Open **Are3D.html** directly in a modern WebGL 2 browser. It contains all map assets. No API credentials or network connection are required to explore it.
+For offline use, keep **Are3D.html** beside the **regions/** folder containing **are.js** and **flaine.js**. Open the HTML file directly in a modern WebGL 2 browser. Only the selected region loads. Each region is also available as a self-contained file after running `npm run portable`.
 
 On your first visit, choose **Åre**, **Björnen**, **Duved & Tegefjäll** or **Flaine**. The first three share one Åre valley map. Flaine opens a separate French Alps map. Click the name at the top left to switch. The browser remembers your last selection, including area changes from the bottom cards. Overview and scenic views preserve that selection. If browser storage is disabled, the picker opens on every visit.
 
@@ -8,7 +8,11 @@ On your first visit, choose **Åre**, **Björnen**, **Duved & Tegefjäll** or **
 
 Use **Forum** to inspect the village and **Grandes Platières** to see the upper slopes. For unobstructed views, open the camera and select [Flaine Forum](docs/flaine-forum.jpg) or [Les Platières](docs/flaine-summit.jpg). Search for **Serpentine** to explore the slope profile. The camera button returns to the interactive map.
 
-Flaine has separate bookmarks, terrain, buildings, search results and views. The web app downloads the selected map on demand. The standalone file embeds both maps for offline use. The five Flaine sectors include 23 lifts, 65 downhill and activity entries, and 52 places to eat or drink. Two fun zones and 11 Nordic or touring entries have area markers only. Search accepts French names with or without accents. Try **DMC**, **Vernant**, **Gers** and **Les Cascades**. See the [coverage, sources and build instructions](docs/flaine.md) and [implementation plan](docs/flaine-plan.md).
+Flaine has separate bookmarks, terrain, buildings, search results and views. The web app waits for a new or remembered selection before downloading the 3D engine and regional map. Switching countries opens a fresh scene and releases the previous one. The five Flaine sectors include 23 lifts, 65 downhill and activity entries, and 52 places to eat or drink. Two fun zones and 11 Nordic or touring entries have area markers only. Search accepts French names with or without accents. Try **DMC**, **Vernant**, **Gers** and **Les Cascades**. See the [coverage, sources and build instructions](docs/flaine.md) and [implementation plan](docs/flaine-plan.md).
+
+### Flaine off-piste
+
+Open **Layers → Off-piste routes** or search for `hors-piste`, `freeride` or `offpist`. Open **More → Off-piste routes** for [12 mapped descent sections](docs/flaine.md#off-piste-layer-added-2-january-2027). Filter by [Gers](docs/flaine-gers.jpg) for Tête Pelouse, Lac de Gers and Véret NE, or [Désert de Platé](docs/flaine-plate.jpg) for four sections around the plateau. These approximate Camptocamp excerpts omit access and return routes. No live avalanche or snow data is included. Do not use for navigation.
 
 ## Map controls
 
@@ -26,11 +30,11 @@ The remaining 12 lines, including Susabäcken, are tagged as freeride or backcou
 
 ## Development
 
-Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to regenerate the combined standalone file and the two regional files in `offline/`. Open `offline/Flaine3D.html` for France or `offline/Are3D.html` for Sweden. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Run `node test.mjs resorts` and `node test.mjs resorts offline` to check the picker and saved selections. Run `node test-touch.mjs` to check touch gestures in mobile Chrome emulation. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
+Use Node.js 24 and run `npm ci`, then `npm run dev`. The client uses Three.js, Lucide, Inter and Vite. Run `npm run build` for the static site in dist, or `npm run portable` to regenerate the launcher, its two scripts in `regions/` and two independent HTML files in `offline/`. Open `offline/Flaine3D.html` for France or `offline/Are3D.html` for Sweden. Run `npm test` with Chrome installed, setting CHROME_PATH if needed. After packaging, `node test.mjs offline` runs the same browser checks with networking disabled. Run `node test.mjs resorts` and `node test.mjs resorts offline` to check the picker and saved selections. Run `node test-touch.mjs` to check touch gestures in mobile Chrome emulation. Use `node test.mjs offpiste` and `node test.mjs offpiste offline` to check the off-piste layer.
 
 ## GitHub Pages
 
-Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow in `.github/workflows/deploy.yml` builds on pushes to `master` and publishes only `dist/`. The standalone HTML is independent of Pages.
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The workflow in `.github/workflows/deploy.yml` builds on pushes to `master` and publishes only `dist/`. The offline files are independent of Pages.
 
 Run `npm test` to check the production build at `/Are3D/` before pushing. If the repository is renamed, update the base in `vite.config.js` and the expected path in `test.mjs`. Public assets loaded at runtime use the same Vite base as the JavaScript and CSS.
 

@@ -33,13 +33,25 @@ try {
     const files = await page.evaluate(() => Object.keys(window.areAssets))
     const french = file === 'Flaine3D'
     assert.equal(files.includes('/flaine/relief.bin'), french)
+    assert.equal(files.includes('/flaine/offpiste.json'), french)
     assert.equal(files.includes('/relief.bin'), !french)
     await page.tap('[data-resort="' + ids[0] + '"]')
     await page.waitForSelector('#labels button')
-    const query = french ? 'Serpentine' : 'Gondolen'
+    if (french) {
+      await page.tap('#filters [data-cat="More"]')
+      await page.tap('[data-cat="OffPiste"]')
+      await page.waitForTimeout(1200)
+      assert.equal(await page.locator('#panel [data-index]').count(), 12)
+      await page.screenshot({ path: '/tmp/flaine-off-mobile.jpg' })
+    }
+    const query = french ? 'Couloir Central' : 'Gondolen'
     await page.fill('#query', query)
     await page.locator('#panel [data-index]').first().tap()
-    if (french) await page.waitForSelector('#profile-marker')
+    if (french) {
+      await page.waitForSelector('#profile-marker')
+      await page.waitForTimeout(1200)
+      await page.screenshot({ path: '/tmp/flaine-off-detail.jpg' })
+    }
     await page.tap('[data-action=save]')
     await page.tap('#saved')
     assert((await page.locator('#panel').innerText()).includes(query))
